@@ -550,7 +550,7 @@ footer>button { border:0;background:transparent;color:var(--green);padding:0;fon
 .health-report>footer { display:flex;justify-content:space-between;padding-top:14px;border-top:2px solid var(--ink);color:var(--muted);font-size:7px; }
 
 @media (max-width:800px) {
-  .topbar { height:66px;padding:0 18px; }
+  .topbar { height:66px;padding:0 18px;backdrop-filter:none; }
   nav { position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:30;box-shadow:0 8px 30px #1d312955;background:#eeeee9; }
   .profile-button i { display:none; }
   .shell { width:min(100% - 28px,620px);margin-top:16px; }
