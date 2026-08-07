@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { calculatePortionNutrition } from "../app/lib/journal.ts";
 
 async function render() {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
@@ -31,6 +32,8 @@ test("pilot essentials are present in the product source", async () => {
   assert.match(page, /Я понимаю границы пилота/);
   assert.match(page, /Удалить все данные/);
   assert.match(page, /Отзыв о пилоте/);
+  assert.match(page, /Добавить своё блюдо/);
+  assert.match(page, /customDishCalories/);
   assert.match(page, /Данные хранятся локально/);
 });
 
@@ -40,4 +43,9 @@ test("web app manifest uses Forma branding", async () => {
   assert.equal(manifest.lang, "ru");
   assert.equal(manifest.display, "standalone");
   assert.ok(manifest.icons.some((icon) => icon.src === "/app-icon.svg"));
+});
+
+test("calculates nutrition for a custom dish portion", () => {
+  assert.deepEqual(calculatePortionNutrition(250, 180, 8), { calories: 450, protein: 20 });
+  assert.deepEqual(calculatePortionNutrition(135, 127.5, 0), { calories: 172, protein: 0 });
 });

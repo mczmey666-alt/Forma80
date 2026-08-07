@@ -99,6 +99,13 @@ export function averageWeight(entries: Array<{ weight: number }>) {
   return entries.reduce((sum, entry) => sum + entry.weight, 0) / entries.length;
 }
 
+export function calculatePortionNutrition(grams: number, caloriesPer100: number, proteinPer100 = 0) {
+  return {
+    calories: Number.isFinite(grams) && Number.isFinite(caloriesPer100) ? Math.round((grams * caloriesPer100) / 100) : 0,
+    protein: Number.isFinite(grams) && Number.isFinite(proteinPer100) ? Math.round((grams * proteinPer100) / 100) : 0,
+  };
+}
+
 export function lastDays(count: number, end = new Date()) {
   return Array.from({ length: count }, (_, index) => {
     const date = new Date(end);

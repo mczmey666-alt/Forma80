@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { analyzeCoach, type CoachDecision } from "./lib/coach";
 import {
   averageWeight,
+  calculatePortionNutrition,
   completion,
   dateFromKey,
   dateKey,
@@ -47,6 +48,13 @@ type PilotFeedback = {
   rating: "hard" | "okay" | "easy";
   note: string;
   page: "today" | "plan" | "coach" | "progress";
+};
+
+type CustomDishDraft = {
+  name: string;
+  grams: string;
+  caloriesPer100: string;
+  proteinPer100: string;
 };
 
 type InstallPromptEvent = Event & {
@@ -230,6 +238,8 @@ export default function Home() {
   const [foodPicks, setFoodPicks] = useState<Record<FoodGroup, number>>({ protein: 0, vegetables: 0, carbs: 0, fats: 0, side: 0 });
   const [foodExclusions, setFoodExclusions] = useState<FoodExclusion[]>([]);
   const [foodMessage, setFoodMessage] = useState("");
+  const [customDishOpen, setCustomDishOpen] = useState(false);
+  const [customDish, setCustomDish] = useState<CustomDishDraft>({ name: "", grams: "250", caloriesPer100: "", proteinPer100: "" });
   const [workoutOpen, setWorkoutOpen] = useState(false);
   const [exerciseIndex, setExerciseIndex] = useState(0);
   const [exerciseNames, setExerciseNames] = useState<Record<string, string>>({});
@@ -413,6 +423,10 @@ export default function Home() {
   const visibleQuickWorkouts = quickWorkoutFilter === "all" ? quickWorkouts : quickWorkouts.filter((item) => item.category === quickWorkoutFilter);
   const mealCalories = selectedFoods.reduce((sum, food) => sum + food.calories, 0);
   const mealProtein = selectedFoods.reduce((sum, food) => sum + food.protein, 0);
+  const customDishGrams = Number(customDish.grams.replace(",", "."));
+  const customDishCaloriesPer100 = Number(customDish.caloriesPer100.replace(",", "."));
+  const customDishProteinPer100 = customDish.proteinPer100 ? Number(customDish.proteinPer100.replace(",", ".")) : 0;
+  const { calories: customDishCalories, protein: customDishProtein } = calculatePortionNutrition(customDishGrams, customDishCaloriesPer100, customDishProteinPer100);
   const currentExercise = activeWorkoutExercises[exerciseIndex] ?? activeWorkoutExercises[0];
   const workoutCompleted = journal[todayKey]?.workout?.completed ?? [];
   const coachDecision = useMemo(() => analyzeCoach(journal, checkIns, profile, todayKey), [journal, checkIns, profile, todayKey]);
@@ -486,6 +500,52 @@ export default function Home() {
     });
     setFoodMessage(`${typeLabels[mealType]} добавлен в маршрут на сегодня`);
     setTimeout(() => setFoodMessage(""), 2200);
+  };
+
+  const addCustomDishToToday = () => {
+    const name = customDish.name.trim();
+    if (!name) {
+      setFoodMessage("Напишите название блюда");
+      return;
+    }
+    if (!Number.isFinite(customDishGrams) || customDishGrams < 1 || customDishGrams > 2000) {
+      setFoodMessage("Проверьте вес блюда: от 1 до 2 000 г");
+      return;
+    }
+    if (!Number.isFinite(customDishCaloriesPer100) || customDishCaloriesPer100 < 0 || customDishCaloriesPer100 > 900) {
+      setFoodMessage("Проверьте калорийность: от 0 до 900 ккал на 100 г");
+      return;
+    }
+    if (!Number.isFinite(customDishProteinPer100) || customDishProteinPer100 < 0 || customDishProteinPer100 > 100) {
+      setFoodMessage("Проверьте белок: от 0 до 100 г на 100 г продукта");
+      return;
+    }
+    const typeLabels = { breakfast: "Завтрак", lunch: "Обед", dinner: "Ужин" };
+    const meal: PlannedMeal = {
+      id: `${todayKey}-${mealType}`,
+      type: mealType,
+      title: `${typeLabels[mealType]}: ${name}`,
+      components: [`${Math.round(customDishGrams)} г · ${customDishCaloriesPer100} ккал на 100 г`],
+      calories: customDishCalories,
+      protein: customDishProtein,
+    };
+    setJournal((old) => {
+      const entry = old[todayKey];
+      return {
+        ...old,
+        [todayKey]: {
+          ...entry,
+          date: todayKey,
+          tasks: entry?.tasks ?? emptyTasks(),
+          meals: [...(entry?.meals ?? []).filter((item) => item.type !== mealType), meal],
+          updatedAt: new Date().toISOString(),
+        },
+      };
+    });
+    setFoodMessage(`${name}: ${customDishCalories} ккал добавлено в маршрут`);
+    setCustomDish({ name: "", grams: "250", caloriesPer100: "", proteinPer100: "" });
+    setCustomDishOpen(false);
+    setTimeout(() => setFoodMessage(""), 2600);
   };
 
   const startWorkout = () => {
@@ -801,6 +861,17 @@ export default function Home() {
               <div className="template-row">
                 <span>Быстрый выбор</span>
                 {availableTemplates.map((template) => <button key={template.title} onClick={() => setFoodPicks(template.picks)}><strong>{template.title}</strong><small>{template.subtitle}</small></button>)}
+              </div>
+              <div className={`custom-dish ${customDishOpen ? "open" : ""}`}>
+                <button className="custom-dish-toggle" onClick={() => setCustomDishOpen((open) => !open)} aria-expanded={customDishOpen}><span>＋</span><div><strong>Добавить своё блюдо</strong><small>Вес × ккал на 100 г — Forma посчитает итог</small></div><b>{customDishOpen ? "Скрыть" : "Добавить"}</b></button>
+                {customDishOpen && <div className="custom-dish-form">
+                  <label className="custom-dish-name">Название блюда<input value={customDish.name} onChange={(event) => setCustomDish((dish) => ({ ...dish, name: event.target.value }))} placeholder="Например, плов домашний" /></label>
+                  <label>Вес порции, г<input type="number" min="1" max="2000" inputMode="decimal" value={customDish.grams} onChange={(event) => setCustomDish((dish) => ({ ...dish, grams: event.target.value }))} /></label>
+                  <label>Ккал на 100 г<input type="number" min="0" max="900" inputMode="decimal" value={customDish.caloriesPer100} onChange={(event) => setCustomDish((dish) => ({ ...dish, caloriesPer100: event.target.value }))} placeholder="Например, 180" /></label>
+                  <label>Белок на 100 г <span>необязательно</span><input type="number" min="0" max="100" inputMode="decimal" value={customDish.proteinPer100} onChange={(event) => setCustomDish((dish) => ({ ...dish, proteinPer100: event.target.value }))} placeholder="Например, 8" /></label>
+                  <div className="custom-dish-total"><span>В этой порции</span><strong>{customDishCalories} ккал</strong><small>{customDishProtein > 0 ? `${customDishProtein} г белка` : "белок можно не указывать"}</small></div>
+                  <button className="custom-dish-add" onClick={addCustomDishToToday} disabled={!customDish.name.trim() || !customDish.caloriesPer100}>Добавить в {mealType === "breakfast" ? "завтрак" : mealType === "lunch" ? "обед" : "ужин"}</button>
+                </div>}
               </div>
               <div className="builder-layout">
                 <div className="food-groups">
