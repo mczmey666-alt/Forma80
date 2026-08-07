@@ -1,0 +1,13 @@
+{
+  "name": "Forma — путь к здоровой форме",
+  "short_name": "Forma",
+  "description": "Персональный маршрут питания, движения и бережного снижения веса.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fbfaf6",
+  "theme_color": "#22342e",
+  "lang": "ru",
+  "icons": [
+    { "src": "/app-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+async function render() {
+  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}`);
+  const { default: worker } = await import(workerUrl.href);
+  return worker.fetch(new Request("http://localhost/", { headers: { accept: "text/html" } }), {
+    ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) },
+  }, { waitUntil() {}, passThroughOnException() {} });
+}
+
+test("server-renders the Forma pilot shell", async () => {
+  const response = await render();
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
+  const html = await response.text();
+  assert.match(html, /<html lang="ru">/i);
+  assert.match(html, /<title>Forma — путь к здоровой форме<\/title>/i);
+  assert.match(html, /Ваш день,[\s\S]*по шагам\./i);
+  assert.match(html, /Безопасность важнее темпа/i);
+  assert.match(html, /href="\/favicon\.svg"/i);
+  assert.match(html, /href="\/manifest\.webmanifest"/i);
+  assert.doesNotMatch(html, /Your site is taking shape|Building your site|codex-preview/i);
+});
+
+test("pilot essentials are present in the product source", async () => {
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /forma80-onboarding-complete/);
+  assert.match(page, /Я понимаю границы пилота/);
+  assert.match(page, /Удалить все данные/);
+  assert.match(page, /Отзыв о пилоте/);
+  assert.match(page, /Данные хранятся локально/);
+});
+
+test("web app manifest uses Forma branding", async () => {
+  const manifest = JSON.parse(await readFile(new URL("../public/manifest.webmanifest", import.meta.url), "utf8"));
+  assert.equal(manifest.short_name, "Forma");
+  assert.equal(manifest.lang, "ru");
+  assert.equal(manifest.display, "standalone");
+  assert.ok(manifest.icons.some((icon) => icon.src === "/app-icon.svg"));
+});
