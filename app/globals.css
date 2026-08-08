@@ -364,6 +364,13 @@ footer>button { border:0;background:transparent;color:var(--green);padding:0;fon
 .workout-status strong,.workout-status span { display:block; }
 .workout-status strong { font:600 32px var(--font-cormorant); }
 .workout-status span { color:var(--green);font-size:8px; }
+.workout-preferences { display:grid;grid-template-columns:.7fr 1.3fr;gap:18px;padding:18px;background:var(--cream);border:1px solid var(--line);margin-bottom:20px; }
+.workout-place>span,.workout-limits>span { display:block;color:var(--muted);font-size:7px;text-transform:uppercase;letter-spacing:.09em;font-weight:800;margin-bottom:8px; }
+.workout-place>div,.workout-limits>div { display:flex;gap:6px;flex-wrap:wrap; }
+.workout-preferences button { border:1px solid var(--line);background:white;border-radius:999px;padding:8px 11px;font-size:8px;font-weight:800;cursor:pointer; }
+.workout-preferences button.selected { background:var(--green);border-color:var(--green);color:white; }
+.workout-preferences>p { grid-column:1/-1;margin:0;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:8px;line-height:1.55; }
+.workout-preferences>p strong { color:var(--ink); }
 .quick-workout-heading { display:flex;justify-content:space-between;gap:25px;align-items:end;padding:22px 0 15px;border-top:1px solid var(--line); }
 .quick-workout-heading h3 { font:600 31px/1 var(--font-cormorant);margin:0; }
 .quick-workout-heading>span { color:var(--muted);font-size:8px;padding-bottom:3px; }
@@ -681,6 +688,8 @@ footer>button { border:0;background:transparent;color:var(--green);padding:0;fon
   .tool-heading,.week-intro { display:block; }
   .quick-workout-heading { display:block; }
   .quick-workout-heading>span { display:block;margin-top:7px; }
+  .workout-preferences { grid-template-columns:1fr; }
+  .workout-preferences>p { grid-column:auto; }
   .food-preferences { grid-template-columns:1fr;gap:12px; }
   .daily-nutrition { padding:20px; }
   .daily-nutrition-head { display:block; }

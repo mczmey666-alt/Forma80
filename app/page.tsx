@@ -191,6 +191,29 @@ const workoutExercises = [
   { id: "core", name: "Мёртвый жук", reps: "8 на сторону", seconds: 50, cue: "Поясница мягко прижата. Двигайте рукой и ногой только пока корпус остаётся стабильным.", alternatives: ["Марш лёжа", "Планка у стены"] },
 ];
 
+const gymWorkoutExercises = [
+  { id: "gym-leg", name: "Жим ногами в тренажёре", reps: "10–12 повторов", seconds: 50, cue: "Поставьте стопы устойчиво, выберите лёгкий вес и не выпрямляйте колени резко. Оставляйте 2–3 повтора в запасе.", alternatives: ["Сгибание ног сидя", "Ягодичный мост"] },
+  { id: "gym-row", name: "Тяга блока сидя", reps: "10–12 повторов", seconds: 45, cue: "Сядьте устойчиво, ведите локти назад и не тяните вес рывком. Плечи остаются далеко от ушей.", alternatives: ["Тяга с опорой грудью", "Тяга резинки"] },
+  { id: "gym-hips", name: "Ягодичный мост в тренажёре", reps: "10–12 повторов", seconds: 50, cue: "Начните с небольшого веса. Поднимайте таз плавно и остановитесь до дискомфорта в пояснице.", alternatives: ["Отведение бедра сидя", "Разгибание бедра в кроссовере"] },
+  { id: "gym-chest", name: "Жим от груди в тренажёре", reps: "8–12 повторов", seconds: 45, cue: "Настройте сиденье так, чтобы рукояти были на уровне груди. Держите запястья ровно и не бросайте вес.", alternatives: ["Сведение рук в тренажёре", "Жим гантелей нейтральным хватом"] },
+  { id: "gym-core", name: "Жим Палоффа у блока", reps: "8 на сторону", seconds: 50, cue: "Встаньте боком к блоку, держите корпус ровно и медленно выпрямляйте руки перед собой.", alternatives: ["Марш с опорой", "Мёртвый жук на коврике"] },
+];
+
+type WorkoutPlace = "home" | "gym";
+type WorkoutLimit = "knees" | "back" | "wrists" | "no_jumps";
+type WorkoutExercise = { id: string; name: string; reps: string; seconds: number; cue: string; alternatives: readonly string[] };
+
+const workoutLimitLabels: Record<WorkoutLimit, string> = { knees: "Беречь колени", back: "Беречь спину", wrists: "Беречь запястья", no_jumps: "Без прыжков" };
+
+function adaptWorkoutExercises(exercises: readonly WorkoutExercise[], limits: WorkoutLimit[]): WorkoutExercise[] {
+  return exercises.map((exercise) => {
+    if (limits.includes("knees") && (exercise.id === "squat" || exercise.id === "gym-leg")) return { ...exercise, name: "Ягодичный мост без веса", reps: "10 спокойных повторов", seconds: 40, cue: "Стопы устойчиво на полу. Поднимайте таз плавно и остановитесь при любом дискомфорте.", alternatives: ["Отведение ноги стоя", "Сгибание ног сидя"] };
+    if (limits.includes("back") && (exercise.id === "row" || exercise.id === "gym-row")) return { ...exercise, name: exercise.id === "gym-row" ? "Тяга с опорой грудью" : "Тяга резинки сидя", reps: "10 спокойных повторов", seconds: 40, cue: "Используйте опору и лёгкое сопротивление. Не работайте через боль и не увеличивайте амплитуду силой.", alternatives: ["Сведение лопаток без веса", "Спокойная ходьба"] };
+    if (limits.includes("wrists") && (exercise.id === "push" || exercise.id === "gym-chest")) return { ...exercise, name: exercise.id === "gym-chest" ? "Сведение рук в тренажёре" : "Жим бутылок лёжа", reps: "8–10 повторов", seconds: 40, cue: "Держите кисть в нейтральном положении и выбирайте только комфортную амплитуду.", alternatives: ["Сведение ладоней без давления", "Разведение рук без веса"] };
+    return { ...exercise, alternatives: [...exercise.alternatives] };
+  });
+}
+
 type QuickCategory = "all" | "low" | "cardio" | "dance" | "boxing" | "fullbody" | "legs" | "core" | "mobility";
 
 const quickCategoryLabels: Record<QuickCategory, string> = { all: "Все", low: "Без прыжков", cardio: "Кардио", dance: "Танцы", boxing: "Бокс", fullbody: "Всё тело", legs: "Ноги", core: "Пресс", mobility: "Мобилити" };
@@ -252,6 +275,8 @@ export default function Home() {
   const [rememberCustomDish, setRememberCustomDish] = useState(true);
   const [favoriteDishes, setFavoriteDishes] = useState<FavoriteDish[]>([]);
   const [workoutOpen, setWorkoutOpen] = useState(false);
+  const [workoutPlace, setWorkoutPlace] = useState<WorkoutPlace>("home");
+  const [workoutLimits, setWorkoutLimits] = useState<WorkoutLimit[]>([]);
   const [exerciseIndex, setExerciseIndex] = useState(0);
   const [exerciseNames, setExerciseNames] = useState<Record<string, string>>({});
   const [secondsLeft, setSecondsLeft] = useState(workoutExercises[0].seconds);
@@ -284,6 +309,8 @@ export default function Home() {
       const storedFoodExclusions = localStorage.getItem("forma80-food-exclusions");
       const storedFeedback = localStorage.getItem("forma80-feedback");
       const storedFavoriteDishes = localStorage.getItem("forma80-favorite-dishes");
+      const storedWorkoutPlace = localStorage.getItem("forma80-workout-place");
+      const storedWorkoutLimits = localStorage.getItem("forma80-workout-limits");
       const completedOnboarding = localStorage.getItem("forma80-onboarding-complete") === "true";
       // Hydrating device-local pilot state after mount is intentional.
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -322,6 +349,8 @@ export default function Home() {
       if (storedFoodExclusions) setFoodExclusions(JSON.parse(storedFoodExclusions));
       if (storedFeedback) setPilotFeedback(JSON.parse(storedFeedback));
       if (storedFavoriteDishes) setFavoriteDishes(JSON.parse(storedFavoriteDishes));
+      if (storedWorkoutPlace === "home" || storedWorkoutPlace === "gym") setWorkoutPlace(storedWorkoutPlace);
+      if (storedWorkoutLimits) setWorkoutLimits(JSON.parse(storedWorkoutLimits));
     } catch {
       setJournal({ [todayKey]: { date: todayKey, tasks: emptyTasks(), weight: initialProfile.weight, updatedAt: new Date().toISOString() } });
     } finally {
@@ -367,7 +396,9 @@ export default function Home() {
     localStorage.setItem("forma80-coach-history", JSON.stringify(coachHistory));
     localStorage.setItem("forma80-feedback", JSON.stringify(pilotFeedback));
     localStorage.setItem("forma80-favorite-dishes", JSON.stringify(favoriteDishes));
-  }, [profile, journal, checkIns, coachHistory, pilotFeedback, favoriteDishes, hydrated]);
+    localStorage.setItem("forma80-workout-place", workoutPlace);
+    localStorage.setItem("forma80-workout-limits", JSON.stringify(workoutLimits));
+  }, [profile, journal, checkIns, coachHistory, pilotFeedback, favoriteDishes, workoutPlace, workoutLimits, hydrated]);
 
   useEffect(() => {
     if (!timerRunning || !workoutOpen) return;
@@ -430,7 +461,9 @@ export default function Home() {
   const sevenDayAverage = averageWeight(sevenDayWeights);
   const calendarDays = lastDays(28);
   const recoveryActive = Boolean(profile.recoveryUntil && profile.recoveryUntil >= todayKey);
-  const activeWorkoutExercises = recoveryActive ? workoutExercises.slice(0, 3).map((exercise) => ({ ...exercise, seconds: Math.max(30, exercise.seconds - 10), reps: exercise.reps.replace(/\d+–\d+|\d+/, "8") })) : workoutExercises;
+  const baseWorkoutExercises = workoutPlace === "gym" ? gymWorkoutExercises : workoutExercises;
+  const adaptedWorkoutExercises = adaptWorkoutExercises(baseWorkoutExercises, workoutLimits);
+  const activeWorkoutExercises = recoveryActive ? adaptedWorkoutExercises.slice(0, 3).map((exercise) => ({ ...exercise, seconds: Math.max(30, exercise.seconds - 10), reps: exercise.reps.replace(/\d+–\d+|\d+/, "8") })) : adaptedWorkoutExercises;
   const foodAllowed = (name: string) => !(foodTags[name] ?? []).some((tag) => foodExclusions.includes(tag));
   const selectedFoods = (Object.keys(foods) as FoodGroup[]).map((group) => foods[group][foodPicks[group]]);
   const availableTemplates = mealTemplates.filter((template) => (Object.keys(template.picks) as FoodGroup[]).every((group) => foodAllowed(foods[group][template.picks[group]].name)));
@@ -601,6 +634,24 @@ export default function Home() {
     }));
   };
 
+  const chooseWorkoutPlace = (place: WorkoutPlace) => {
+    setWorkoutPlace(place);
+    setExerciseIndex(0);
+    setExerciseNames({});
+    setTimerRunning(false);
+  };
+
+  const toggleWorkoutLimit = (limit: WorkoutLimit) => {
+    setWorkoutLimits((current) => {
+      const next = current.includes(limit) ? current.filter((item) => item !== limit) : [...current, limit];
+      if (limit === "no_jumps" && next.includes("no_jumps")) setQuickWorkoutFilter("low");
+      return next;
+    });
+    setExerciseIndex(0);
+    setExerciseNames({});
+    setTimerRunning(false);
+  };
+
   const startWorkout = () => {
     const firstIncomplete = activeWorkoutExercises.findIndex((exercise) => !workoutCompleted.includes(exercise.id));
     const nextIndex = firstIncomplete === -1 ? 0 : firstIncomplete;
@@ -679,7 +730,7 @@ export default function Home() {
   };
 
   const downloadBackup = () => {
-    const backup = { version: 1, exportedAt: new Date().toISOString(), profile, journal, checkIns, coachHistory, foodExclusions, pilotFeedback, favoriteDishes };
+    const backup = { version: 1, exportedAt: new Date().toISOString(), profile, journal, checkIns, coachHistory, foodExclusions, pilotFeedback, favoriteDishes, workoutPlace, workoutLimits };
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -702,6 +753,8 @@ export default function Home() {
         foodExclusions?: FoodExclusion[];
         pilotFeedback?: PilotFeedback[];
         favoriteDishes?: FavoriteDish[];
+        workoutPlace?: WorkoutPlace;
+        workoutLimits?: WorkoutLimit[];
       };
       if (restored.version !== 1 || !restored.profile || !restored.journal || !Array.isArray(restored.checkIns) || !Array.isArray(restored.coachHistory)) throw new Error("invalid backup");
       setProfile({ ...initialProfile, ...restored.profile });
@@ -711,6 +764,8 @@ export default function Home() {
       if (restored.foodExclusions) setFoodExclusions(restored.foodExclusions);
       if (restored.pilotFeedback) setPilotFeedback(restored.pilotFeedback);
       if (restored.favoriteDishes) setFavoriteDishes(restored.favoriteDishes);
+      if (restored.workoutPlace) setWorkoutPlace(restored.workoutPlace);
+      if (restored.workoutLimits) setWorkoutLimits(restored.workoutLimits);
       const restoredWeights = weightEntries(restored.journal);
       setWeightDraft(String(restoredWeights.at(-1)?.weight ?? restored.profile.weight));
       setDataMessage("Готово — данные восстановлены");
@@ -954,7 +1009,12 @@ export default function Home() {
             </section>}
 
             {planMode === "workout" && <section className="workout-builder">
-              <div className="tool-heading"><div><p className="eyebrow">{recoveryActive ? "Восстановительная силовая · 12 минут" : "Домашняя силовая · 22 минуты"}</p><h2>{recoveryActive ? "Три движения без погони" : "Пять движений, один шаг за раз"}</h2><p>{recoveryActive ? `Облегчённый режим действует до ${shortDate(profile.recoveryUntil!)}: меньше объёма, больше запаса сил.` : "Forma покажет технику, запустит таймер и даст спокойную замену для каждого упражнения."}</p></div><div className="workout-status"><strong>{workoutCompleted.filter((id) => activeWorkoutExercises.some((exercise) => exercise.id === id)).length}/{activeWorkoutExercises.length}</strong><span>упражнений сегодня</span></div></div>
+              <div className="tool-heading"><div><p className="eyebrow">{recoveryActive ? "Восстановительная силовая · 12 минут" : `${workoutPlace === "home" ? "Домашняя" : "В зале"} силовая · 22 минуты`}</p><h2>{recoveryActive ? "Три движения без погони" : "Пять движений, один шаг за раз"}</h2><p>{recoveryActive ? `Облегчённый режим действует до ${shortDate(profile.recoveryUntil!)}: меньше объёма, больше запаса сил.` : "Forma покажет технику, запустит таймер и даст спокойную замену для каждого упражнения."}</p></div><div className="workout-status"><strong>{workoutCompleted.filter((id) => activeWorkoutExercises.some((exercise) => exercise.id === id)).length}/{activeWorkoutExercises.length}</strong><span>упражнений сегодня</span></div></div>
+              <div className="workout-preferences">
+                <div className="workout-place"><span>Где тренируемся?</span><div><button className={workoutPlace === "home" ? "selected" : ""} onClick={() => chooseWorkoutPlace("home")}>⌂ Дома</button><button className={workoutPlace === "gym" ? "selected" : ""} onClick={() => chooseWorkoutPlace("gym")}>◇ В зале</button></div></div>
+                <div className="workout-limits"><span>Что бережём?</span><div><button className={workoutLimits.length === 0 ? "selected" : ""} onClick={() => { setWorkoutLimits([]); setExerciseNames({}); }}>Без ограничений</button>{(Object.keys(workoutLimitLabels) as WorkoutLimit[]).map((limit) => <button key={limit} className={workoutLimits.includes(limit) ? "selected" : ""} aria-pressed={workoutLimits.includes(limit)} onClick={() => toggleWorkoutLimit(limit)}>{workoutLimitLabels[limit]}</button>)}</div></div>
+                <p><strong>Это настройка комфорта, не лечение.</strong> При хроническом состоянии или устойчивой боли подходящий объём нагрузки лучше согласовать со специалистом.</p>
+              </div>
               <div className="quick-workout-heading"><div><p className="eyebrow">Если есть только три минуты</p><h3>Выберите настроение и повторяйте</h3></div><span>Без оборудования · видео откроется здесь</span></div>
               <div className="quick-workout-filters" aria-label="Фильтр быстрых тренировок">{(Object.keys(quickCategoryLabels) as QuickCategory[]).map((category) => <button key={category} className={quickWorkoutFilter === category ? "active" : ""} onClick={() => setQuickWorkoutFilter(category)}>{quickCategoryLabels[category]} <span>{category === "all" ? quickWorkouts.length : quickWorkouts.filter((item) => item.category === category).length}</span></button>)}</div>
               <div className="quick-workout-feed">
@@ -964,7 +1024,7 @@ export default function Home() {
               <div className="workout-divider"><span>или полная силовая тренировка</span></div>
               <div className="workout-layout">
                 <div className="exercise-list">{activeWorkoutExercises.map((exercise, index) => <article key={exercise.id} className={workoutCompleted.includes(exercise.id) ? "completed" : ""}><span>{String(index + 1).padStart(2,"0")}</span><div><h3>{exerciseNames[exercise.id] ?? exercise.name}</h3><p>{exercise.reps} · {exercise.seconds} секунд</p></div><i>{workoutCompleted.includes(exercise.id) ? "✓" : "○"}</i></article>)}</div>
-                <aside className="workout-start"><div className="workout-orbit"><span>22</span><small>минуты</small></div><h3>{journal[todayKey]?.workout?.finished ? "Тренировка выполнена" : workoutCompleted.length ? "Продолжить с места остановки" : "Готовы начать?"}</h3><p>Понадобятся устойчивый стул, полотенце и немного свободного места.</p><button onClick={startWorkout}>{journal[todayKey]?.workout?.finished ? "Повторить тренировку" : workoutCompleted.length ? "Продолжить →" : "Начать пошагово →"}</button></aside>
+                <aside className="workout-start"><div className="workout-orbit"><span>{recoveryActive ? "12" : "22"}</span><small>минуты</small></div><h3>{journal[todayKey]?.workout?.finished ? "Тренировка выполнена" : workoutCompleted.length ? "Продолжить с места остановки" : "Готовы начать?"}</h3><p>{workoutPlace === "home" ? "Понадобятся устойчивый стул, полотенце и немного свободного места." : "Используйте лёгкий вес и настройте тренажёр под себя. Оставляйте 2–3 повтора в запасе."}</p><button onClick={startWorkout}>{journal[todayKey]?.workout?.finished ? "Повторить тренировку" : workoutCompleted.length ? "Продолжить →" : "Начать пошагово →"}</button></aside>
               </div>
               <div className="movement-safety"><span>!</span><div><strong>Правило комфорта</strong><p>Мышечное усилие нормально, острая боль — нет. При боли, головокружении или необычной одышке остановитесь. Упражнение всегда можно заменить.</p></div></div>
             </section>}
