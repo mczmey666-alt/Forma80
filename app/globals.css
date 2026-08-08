@@ -277,6 +277,8 @@ footer>button { border:0;background:transparent;color:var(--green);padding:0;fon
 .favorite-dishes strong,.favorite-dishes small { display:block; }
 .favorite-dishes strong { font-size:9px; }
 .favorite-dishes small { color:var(--muted);font-size:7px;margin-top:2px; }
+.saved-products>div>div { border-color:#b9c9c1; }
+.saved-products>div>div>button:first-child { min-width:150px; }
 .favorite-remove { border:0;border-left:1px solid var(--line);background:transparent;color:var(--muted);padding:0 9px;cursor:pointer; }
 .custom-dish { border:1px solid var(--line);background:var(--cream);margin-bottom:20px; }
 .custom-dish.open { border-color:#b9c9c1;background:#f5f7f3; }
@@ -297,6 +299,9 @@ footer>button { border:0;background:transparent;color:var(--green);padding:0;fon
 .custom-dish-actions { grid-column:1/-1;display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:3px; }
 .custom-dish-actions>label { display:flex;align-items:center;gap:7px;color:var(--ink);font-size:8px;text-transform:none;letter-spacing:0;cursor:pointer; }
 .custom-dish-actions input { width:16px;height:16px;margin:0;accent-color:var(--green);box-shadow:none; }
+.custom-dish-buttons { display:flex;gap:7px; }
+.custom-product-save { min-height:40px;border:1px solid var(--green);background:white;color:var(--green);padding:8px 14px;font-size:8px;font-weight:800;cursor:pointer; }
+.custom-product-save:disabled { opacity:.4;cursor:not-allowed; }
 .custom-dish-add { min-height:40px;border:0;background:var(--ink);color:white;padding:8px 18px;font-size:8px;font-weight:800;cursor:pointer; }
 .custom-dish-add:disabled { opacity:.4;cursor:not-allowed; }
 .builder-layout { display:grid;grid-template-columns:1.35fr .65fr;gap:20px;align-items:start; }
@@ -704,6 +709,8 @@ footer>button { border:0;background:transparent;color:var(--green);padding:0;fon
   .custom-dish-form { grid-template-columns:1fr 1fr; }
   .custom-dish-name,.custom-dish-total { grid-column:1/-1; }
   .custom-dish-actions { display:grid;grid-template-columns:1fr; }
+  .custom-dish-buttons { display:grid;grid-template-columns:1fr; }
+  .custom-product-save { width:100%; }
   .custom-dish-add { width:100%; }
   .custom-dish-toggle { grid-template-columns:32px 1fr; }
   .custom-dish-toggle>b { display:none; }
