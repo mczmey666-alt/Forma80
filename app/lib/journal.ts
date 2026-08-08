@@ -27,6 +27,12 @@ export type PlannedMeal = {
   components: string[];
   calories: number;
   protein: number;
+  customDish?: {
+    name: string;
+    grams: number;
+    caloriesPer100: number;
+    proteinPer100: number;
+  };
 };
 
 export type WorkoutLog = {
@@ -104,6 +110,13 @@ export function calculatePortionNutrition(grams: number, caloriesPer100: number,
     calories: Number.isFinite(grams) && Number.isFinite(caloriesPer100) ? Math.round((grams * caloriesPer100) / 100) : 0,
     protein: Number.isFinite(grams) && Number.isFinite(proteinPer100) ? Math.round((grams * proteinPer100) / 100) : 0,
   };
+}
+
+export function sumMealNutrition(meals: PlannedMeal[] = []) {
+  return meals.reduce((total, meal) => ({
+    calories: total.calories + meal.calories,
+    protein: total.protein + meal.protein,
+  }), { calories: 0, protein: 0 });
 }
 
 export function lastDays(count: number, end = new Date()) {

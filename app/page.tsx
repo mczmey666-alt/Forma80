@@ -15,6 +15,7 @@ import {
   fullDate,
   lastDays,
   shortDate,
+  sumMealNutrition,
   weightEntries,
   type CheckIn,
   type DailyState,
@@ -55,6 +56,14 @@ type CustomDishDraft = {
   grams: string;
   caloriesPer100: string;
   proteinPer100: string;
+};
+
+type FavoriteDish = {
+  id: string;
+  name: string;
+  grams: number;
+  caloriesPer100: number;
+  proteinPer100: number;
 };
 
 type InstallPromptEvent = Event & {
@@ -240,6 +249,8 @@ export default function Home() {
   const [foodMessage, setFoodMessage] = useState("");
   const [customDishOpen, setCustomDishOpen] = useState(false);
   const [customDish, setCustomDish] = useState<CustomDishDraft>({ name: "", grams: "250", caloriesPer100: "", proteinPer100: "" });
+  const [rememberCustomDish, setRememberCustomDish] = useState(true);
+  const [favoriteDishes, setFavoriteDishes] = useState<FavoriteDish[]>([]);
   const [workoutOpen, setWorkoutOpen] = useState(false);
   const [exerciseIndex, setExerciseIndex] = useState(0);
   const [exerciseNames, setExerciseNames] = useState<Record<string, string>>({});
@@ -272,6 +283,7 @@ export default function Home() {
       const storedReminder = localStorage.getItem("forma80-evening-reminder");
       const storedFoodExclusions = localStorage.getItem("forma80-food-exclusions");
       const storedFeedback = localStorage.getItem("forma80-feedback");
+      const storedFavoriteDishes = localStorage.getItem("forma80-favorite-dishes");
       const completedOnboarding = localStorage.getItem("forma80-onboarding-complete") === "true";
       // Hydrating device-local pilot state after mount is intentional.
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -309,6 +321,7 @@ export default function Home() {
       if (storedReminder !== null) setEveningReminder(storedReminder === "true");
       if (storedFoodExclusions) setFoodExclusions(JSON.parse(storedFoodExclusions));
       if (storedFeedback) setPilotFeedback(JSON.parse(storedFeedback));
+      if (storedFavoriteDishes) setFavoriteDishes(JSON.parse(storedFavoriteDishes));
     } catch {
       setJournal({ [todayKey]: { date: todayKey, tasks: emptyTasks(), weight: initialProfile.weight, updatedAt: new Date().toISOString() } });
     } finally {
@@ -353,7 +366,8 @@ export default function Home() {
     localStorage.setItem("forma80-checkins", JSON.stringify(checkIns));
     localStorage.setItem("forma80-coach-history", JSON.stringify(coachHistory));
     localStorage.setItem("forma80-feedback", JSON.stringify(pilotFeedback));
-  }, [profile, journal, checkIns, coachHistory, pilotFeedback, hydrated]);
+    localStorage.setItem("forma80-favorite-dishes", JSON.stringify(favoriteDishes));
+  }, [profile, journal, checkIns, coachHistory, pilotFeedback, favoriteDishes, hydrated]);
 
   useEffect(() => {
     if (!timerRunning || !workoutOpen) return;
@@ -427,6 +441,9 @@ export default function Home() {
   const customDishCaloriesPer100 = Number(customDish.caloriesPer100.replace(",", "."));
   const customDishProteinPer100 = customDish.proteinPer100 ? Number(customDish.proteinPer100.replace(",", ".")) : 0;
   const { calories: customDishCalories, protein: customDishProtein } = calculatePortionNutrition(customDishGrams, customDishCaloriesPer100, customDishProteinPer100);
+  const selectedDayMeals = journal[selectedDate]?.meals ?? [];
+  const dayNutrition = sumMealNutrition(selectedDayMeals);
+  const calorieDifference = metrics.calories - dayNutrition.calories;
   const currentExercise = activeWorkoutExercises[exerciseIndex] ?? activeWorkoutExercises[0];
   const workoutCompleted = journal[todayKey]?.workout?.completed ?? [];
   const coachDecision = useMemo(() => analyzeCoach(journal, checkIns, profile, todayKey), [journal, checkIns, profile, todayKey]);
@@ -528,6 +545,7 @@ export default function Home() {
       components: [`${Math.round(customDishGrams)} г · ${customDishCaloriesPer100} ккал на 100 г`],
       calories: customDishCalories,
       protein: customDishProtein,
+      customDish: { name, grams: customDishGrams, caloriesPer100: customDishCaloriesPer100, proteinPer100: customDishProteinPer100 },
     };
     setJournal((old) => {
       const entry = old[todayKey];
@@ -542,10 +560,45 @@ export default function Home() {
         },
       };
     });
+    if (rememberCustomDish) {
+      const favorite: FavoriteDish = { id: name.toLocaleLowerCase("ru-RU"), name, grams: customDishGrams, caloriesPer100: customDishCaloriesPer100, proteinPer100: customDishProteinPer100 };
+      setFavoriteDishes((current) => [favorite, ...current.filter((item) => item.id !== favorite.id)].slice(0, 12));
+    }
     setFoodMessage(`${name}: ${customDishCalories} ккал добавлено в маршрут`);
     setCustomDish({ name: "", grams: "250", caloriesPer100: "", proteinPer100: "" });
     setCustomDishOpen(false);
     setTimeout(() => setFoodMessage(""), 2600);
+  };
+
+  const chooseFavoriteDish = (dish: FavoriteDish) => {
+    setCustomDish({ name: dish.name, grams: String(dish.grams), caloriesPer100: String(dish.caloriesPer100), proteinPer100: dish.proteinPer100 ? String(dish.proteinPer100) : "" });
+    setCustomDishOpen(true);
+    setRememberCustomDish(false);
+  };
+
+  const editPlannedMeal = (meal: PlannedMeal) => {
+    setMealType(meal.type);
+    setPlanMode("food");
+    setActive("plan");
+    if (meal.customDish) {
+      setCustomDish({ name: meal.customDish.name, grams: String(meal.customDish.grams), caloriesPer100: String(meal.customDish.caloriesPer100), proteinPer100: meal.customDish.proteinPer100 ? String(meal.customDish.proteinPer100) : "" });
+      setCustomDishOpen(true);
+      setRememberCustomDish(false);
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const deletePlannedMeal = (date: string, type: PlannedMeal["type"]) => {
+    setJournal((current) => ({
+      ...current,
+      [date]: {
+        ...current[date],
+        date,
+        tasks: current[date]?.tasks ?? emptyTasks(),
+        meals: (current[date]?.meals ?? []).filter((meal) => meal.type !== type),
+        updatedAt: new Date().toISOString(),
+      },
+    }));
   };
 
   const startWorkout = () => {
@@ -626,7 +679,7 @@ export default function Home() {
   };
 
   const downloadBackup = () => {
-    const backup = { version: 1, exportedAt: new Date().toISOString(), profile, journal, checkIns, coachHistory, foodExclusions, pilotFeedback };
+    const backup = { version: 1, exportedAt: new Date().toISOString(), profile, journal, checkIns, coachHistory, foodExclusions, pilotFeedback, favoriteDishes };
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -648,6 +701,7 @@ export default function Home() {
         coachHistory?: CoachRecord[];
         foodExclusions?: FoodExclusion[];
         pilotFeedback?: PilotFeedback[];
+        favoriteDishes?: FavoriteDish[];
       };
       if (restored.version !== 1 || !restored.profile || !restored.journal || !Array.isArray(restored.checkIns) || !Array.isArray(restored.coachHistory)) throw new Error("invalid backup");
       setProfile({ ...initialProfile, ...restored.profile });
@@ -656,6 +710,7 @@ export default function Home() {
       setCoachHistory(restored.coachHistory);
       if (restored.foodExclusions) setFoodExclusions(restored.foodExclusions);
       if (restored.pilotFeedback) setPilotFeedback(restored.pilotFeedback);
+      if (restored.favoriteDishes) setFavoriteDishes(restored.favoriteDishes);
       const restoredWeights = weightEntries(restored.journal);
       setWeightDraft(String(restoredWeights.at(-1)?.weight ?? restored.profile.weight));
       setDataMessage("Готово — данные восстановлены");
@@ -795,6 +850,14 @@ export default function Home() {
               </div>
             </section>
 
+            <section className="daily-nutrition" aria-label="Питание за день">
+              <div className="daily-nutrition-head"><div><p className="eyebrow">Питание за день</p><h2>{selectedDayMeals.length ? "Считаем без лишней строгости" : "Добавьте первый приём пищи"}</h2></div><button onClick={() => { setMealType("breakfast"); setPlanMode("food"); setActive("plan"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{selectedDayMeals.length ? "Добавить или изменить" : "Добавить блюдо"} →</button></div>
+              <div className="nutrition-progress"><span style={{ width: `${Math.min(100, (dayNutrition.calories / metrics.calories) * 100)}%` }} /></div>
+              <div className="nutrition-totals"><div><span>Добавлено</span><strong>{dayNutrition.calories}</strong><small>ккал</small></div><div><span>{calorieDifference >= 0 ? "Осталось до ориентира" : "Выше ориентира"}</span><strong>{Math.abs(calorieDifference)}</strong><small>ккал</small></div><div><span>Белок</span><strong>{dayNutrition.protein}</strong><small>из ≈ {metrics.protein} г</small></div></div>
+              {selectedDayMeals.length > 0 && <div className="nutrition-meals">{selectedDayMeals.map((meal) => <span key={meal.id}><b>{meal.type === "breakfast" ? "Завтрак" : meal.type === "lunch" ? "Обед" : "Ужин"}</b>{meal.calories} ккал</span>)}</div>}
+              <p>{calorieDifference < 0 ? "Это не провал: ориентир допускает обычные колебания. Смотрите на среднюю неделю." : "Учитываются только блюда, которые вы добавили в Forma."}</p>
+            </section>
+
             <section className="section" id="next-step">
               <div className="section-heading"><div><p className="eyebrow">{selectedDate === todayKey ? "Маршрут на сегодня" : `Дневник за ${shortDate(selectedDate)}`}</p><h2>Шесть простых действий</h2></div><span className="soft-badge">≈ {metrics.calories} ккал · без запретов</span></div>
               <div className="timeline">
@@ -805,7 +868,7 @@ export default function Home() {
                     <article className={`timeline-item ${checked ? "done" : ""}`} key={item.id}>
                       <time>{item.time}</time>
                       <span className="timeline-icon">{item.icon}</span>
-                      <div className="timeline-copy"><h3>{plannedMeal?.title ?? item.title}</h3><p>{plannedMeal ? plannedMeal.components.join(" · ") : item.text}</p><small>{plannedMeal ? `≈ ${plannedMeal.calories} ккал · ${plannedMeal.protein} г белка` : item.meta}</small>{plannedMeal && <button className="meal-edit" onClick={() => { setMealType(plannedMeal.type); setPlanMode("food"); setActive("plan"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Заменить продукты ↻</button>}</div>
+                      <div className="timeline-copy"><h3>{plannedMeal?.title ?? item.title}</h3><p>{plannedMeal ? plannedMeal.components.join(" · ") : item.text}</p><small>{plannedMeal ? `≈ ${plannedMeal.calories} ккал · ${plannedMeal.protein} г белка` : item.meta}</small>{plannedMeal && <div className="meal-actions"><button className="meal-edit" onClick={() => editPlannedMeal(plannedMeal)}>{plannedMeal.customDish ? "Изменить блюдо" : "Заменить продукты"} ↻</button><button className="meal-delete" onClick={() => deletePlannedMeal(selectedDate, plannedMeal.type)} aria-label={`Удалить ${plannedMeal.title}`}>Удалить</button></div>}</div>
                       <button onClick={() => toggle(item.id)} aria-label={checked ? `Отменить: ${item.title}` : `Отметить: ${item.title}`}>{checked ? "✓" : "○"}<span>{checked ? "Готово" : "Отметить"}</span></button>
                     </article>
                   );
@@ -862,6 +925,7 @@ export default function Home() {
                 <span>Быстрый выбор</span>
                 {availableTemplates.map((template) => <button key={template.title} onClick={() => setFoodPicks(template.picks)}><strong>{template.title}</strong><small>{template.subtitle}</small></button>)}
               </div>
+              {favoriteDishes.length > 0 && <div className="favorite-dishes"><span>Любимые блюда</span><div>{favoriteDishes.map((dish) => <div key={dish.id}><button onClick={() => chooseFavoriteDish(dish)}><strong>{dish.name}</strong><small>{calculatePortionNutrition(dish.grams, dish.caloriesPer100, dish.proteinPer100).calories} ккал · {dish.grams} г</small></button><button className="favorite-remove" onClick={() => setFavoriteDishes((current) => current.filter((item) => item.id !== dish.id))} aria-label={`Удалить ${dish.name} из любимых`}>×</button></div>)}</div></div>}
               <div className={`custom-dish ${customDishOpen ? "open" : ""}`}>
                 <button className="custom-dish-toggle" onClick={() => setCustomDishOpen((open) => !open)} aria-expanded={customDishOpen}><span>＋</span><div><strong>Добавить своё блюдо</strong><small>Вес × ккал на 100 г — Forma посчитает итог</small></div><b>{customDishOpen ? "Скрыть" : "Добавить"}</b></button>
                 {customDishOpen && <div className="custom-dish-form">
@@ -870,7 +934,7 @@ export default function Home() {
                   <label>Ккал на 100 г<input type="number" min="0" max="900" inputMode="decimal" value={customDish.caloriesPer100} onChange={(event) => setCustomDish((dish) => ({ ...dish, caloriesPer100: event.target.value }))} placeholder="Например, 180" /></label>
                   <label>Белок на 100 г <span>необязательно</span><input type="number" min="0" max="100" inputMode="decimal" value={customDish.proteinPer100} onChange={(event) => setCustomDish((dish) => ({ ...dish, proteinPer100: event.target.value }))} placeholder="Например, 8" /></label>
                   <div className="custom-dish-total"><span>В этой порции</span><strong>{customDishCalories} ккал</strong><small>{customDishProtein > 0 ? `${customDishProtein} г белка` : "белок можно не указывать"}</small></div>
-                  <button className="custom-dish-add" onClick={addCustomDishToToday} disabled={!customDish.name.trim() || !customDish.caloriesPer100}>Добавить в {mealType === "breakfast" ? "завтрак" : mealType === "lunch" ? "обед" : "ужин"}</button>
+                  <div className="custom-dish-actions"><label><input type="checkbox" checked={rememberCustomDish} onChange={(event) => setRememberCustomDish(event.target.checked)} />Запомнить в любимых</label><button className="custom-dish-add" onClick={addCustomDishToToday} disabled={!customDish.name.trim() || !customDish.caloriesPer100}>Добавить в {mealType === "breakfast" ? "завтрак" : mealType === "lunch" ? "обед" : "ужин"}</button></div>
                 </div>}
               </div>
               <div className="builder-layout">
