@@ -33,6 +33,18 @@ export type PlannedMeal = {
     caloriesPer100: number;
     proteinPer100: number;
   };
+  recipe?: {
+    id: string;
+    name: string;
+    servings: number;
+    ingredients: Array<{
+      productId: string;
+      name: string;
+      grams: number;
+      caloriesPer100: number;
+      proteinPer100: number;
+    }>;
+  };
 };
 
 export type WorkoutLog = {

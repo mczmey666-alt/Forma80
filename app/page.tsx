@@ -73,6 +73,24 @@ type SavedProduct = {
   proteinPer100: number;
 };
 
+type RecipeIngredientDraft = SavedProduct & {
+  grams: string;
+  productId: string;
+};
+
+type SavedRecipe = {
+  id: string;
+  name: string;
+  servings: number;
+  ingredients: Array<{
+    productId: string;
+    name: string;
+    grams: number;
+    caloriesPer100: number;
+    proteinPer100: number;
+  }>;
+};
+
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
@@ -282,6 +300,13 @@ export default function Home() {
   const [rememberCustomDish, setRememberCustomDish] = useState(true);
   const [favoriteDishes, setFavoriteDishes] = useState<FavoriteDish[]>([]);
   const [savedProducts, setSavedProducts] = useState<SavedProduct[]>([]);
+  const [savedRecipes, setSavedRecipes] = useState<SavedRecipe[]>([]);
+  const [recipeOpen, setRecipeOpen] = useState(false);
+  const [recipeName, setRecipeName] = useState("");
+  const [recipeServings, setRecipeServings] = useState("2");
+  const [recipeProductId, setRecipeProductId] = useState("");
+  const [recipeIngredientGrams, setRecipeIngredientGrams] = useState("100");
+  const [recipeIngredients, setRecipeIngredients] = useState<RecipeIngredientDraft[]>([]);
   const [workoutOpen, setWorkoutOpen] = useState(false);
   const [workoutPlace, setWorkoutPlace] = useState<WorkoutPlace>("home");
   const [workoutLimits, setWorkoutLimits] = useState<WorkoutLimit[]>([]);
@@ -318,6 +343,7 @@ export default function Home() {
       const storedFeedback = localStorage.getItem("forma80-feedback");
       const storedFavoriteDishes = localStorage.getItem("forma80-favorite-dishes");
       const storedSavedProducts = localStorage.getItem("forma80-saved-products");
+      const storedSavedRecipes = localStorage.getItem("forma80-saved-recipes");
       const storedWorkoutPlace = localStorage.getItem("forma80-workout-place");
       const storedWorkoutLimits = localStorage.getItem("forma80-workout-limits");
       const completedOnboarding = localStorage.getItem("forma80-onboarding-complete") === "true";
@@ -359,6 +385,7 @@ export default function Home() {
       if (storedFeedback) setPilotFeedback(JSON.parse(storedFeedback));
       if (storedFavoriteDishes) setFavoriteDishes(JSON.parse(storedFavoriteDishes));
       if (storedSavedProducts) setSavedProducts(JSON.parse(storedSavedProducts));
+      if (storedSavedRecipes) setSavedRecipes(JSON.parse(storedSavedRecipes));
       if (storedWorkoutPlace === "home" || storedWorkoutPlace === "gym") setWorkoutPlace(storedWorkoutPlace);
       if (storedWorkoutLimits) setWorkoutLimits(JSON.parse(storedWorkoutLimits));
     } catch {
@@ -407,9 +434,10 @@ export default function Home() {
     localStorage.setItem("forma80-feedback", JSON.stringify(pilotFeedback));
     localStorage.setItem("forma80-favorite-dishes", JSON.stringify(favoriteDishes));
     localStorage.setItem("forma80-saved-products", JSON.stringify(savedProducts));
+    localStorage.setItem("forma80-saved-recipes", JSON.stringify(savedRecipes));
     localStorage.setItem("forma80-workout-place", workoutPlace);
     localStorage.setItem("forma80-workout-limits", JSON.stringify(workoutLimits));
-  }, [profile, journal, checkIns, coachHistory, pilotFeedback, favoriteDishes, savedProducts, workoutPlace, workoutLimits, hydrated]);
+  }, [profile, journal, checkIns, coachHistory, pilotFeedback, favoriteDishes, savedProducts, savedRecipes, workoutPlace, workoutLimits, hydrated]);
 
   useEffect(() => {
     if (!timerRunning || !workoutOpen) return;
@@ -485,6 +513,16 @@ export default function Home() {
   const customDishCaloriesPer100 = Number(customDish.caloriesPer100.replace(",", "."));
   const customDishProteinPer100 = customDish.proteinPer100 ? Number(customDish.proteinPer100.replace(",", ".")) : 0;
   const { calories: customDishCalories, protein: customDishProtein } = calculatePortionNutrition(customDishGrams, customDishCaloriesPer100, customDishProteinPer100);
+  const selectedRecipeProduct = savedProducts.find((product) => product.id === recipeProductId) ?? savedProducts[0];
+  const recipeServingsNumber = Number(recipeServings.replace(",", "."));
+  const recipeTotals = recipeIngredients.reduce((total, ingredient) => {
+    const nutrition = calculatePortionNutrition(Number(ingredient.grams.replace(",", ".")), ingredient.caloriesPer100, ingredient.proteinPer100);
+    return { calories: total.calories + nutrition.calories, protein: total.protein + nutrition.protein };
+  }, { calories: 0, protein: 0 });
+  const recipePerServing = {
+    calories: Number.isFinite(recipeServingsNumber) && recipeServingsNumber > 0 ? Math.round(recipeTotals.calories / recipeServingsNumber) : 0,
+    protein: Number.isFinite(recipeServingsNumber) && recipeServingsNumber > 0 ? Math.round(recipeTotals.protein / recipeServingsNumber) : 0,
+  };
   const selectedDayMeals = journal[selectedDate]?.meals ?? [];
   const dayNutrition = sumMealNutrition(selectedDayMeals);
   const calorieDifference = metrics.calories - dayNutrition.calories;
@@ -655,6 +693,87 @@ export default function Home() {
     setCustomDishOpen(true);
   };
 
+  const addRecipeIngredient = () => {
+    const grams = Number(recipeIngredientGrams.replace(",", "."));
+    if (!selectedRecipeProduct) {
+      setFoodMessage("Сначала сохраните хотя бы один продукт");
+      return;
+    }
+    if (!Number.isFinite(grams) || grams < 1 || grams > 5000) {
+      setFoodMessage("Проверьте вес ингредиента: от 1 до 5 000 г");
+      return;
+    }
+    const ingredient: RecipeIngredientDraft = { ...selectedRecipeProduct, productId: selectedRecipeProduct.id, grams: String(grams) };
+    setRecipeIngredients((current) => {
+      const existing = current.find((item) => item.productId === ingredient.productId);
+      if (!existing) return [...current, ingredient];
+      const combinedGrams = Number(existing.grams.replace(",", ".")) + grams;
+      return current.map((item) => item.productId === ingredient.productId ? { ...item, grams: String(combinedGrams) } : item);
+    });
+    setRecipeIngredientGrams("100");
+  };
+
+  const chooseSavedRecipe = (recipe: SavedRecipe) => {
+    setRecipeName(recipe.name);
+    setRecipeServings(String(recipe.servings));
+    setRecipeIngredients(recipe.ingredients.map((ingredient) => ({ ...ingredient, id: ingredient.productId, grams: String(ingredient.grams) })));
+    setRecipeOpen(true);
+  };
+
+  const saveRecipeToToday = () => {
+    const name = recipeName.trim();
+    if (!name) {
+      setFoodMessage("Напишите название рецепта");
+      return;
+    }
+    if (!Number.isInteger(recipeServingsNumber) || recipeServingsNumber < 1 || recipeServingsNumber > 20) {
+      setFoodMessage("Количество порций — от 1 до 20");
+      return;
+    }
+    if (!recipeIngredients.length) {
+      setFoodMessage("Добавьте хотя бы один ингредиент");
+      return;
+    }
+    const ingredients = recipeIngredients.map((ingredient) => ({
+      productId: ingredient.productId,
+      name: ingredient.name,
+      grams: Number(ingredient.grams.replace(",", ".")),
+      caloriesPer100: ingredient.caloriesPer100,
+      proteinPer100: ingredient.proteinPer100,
+    }));
+    const recipe: SavedRecipe = { id: name.toLocaleLowerCase("ru-RU"), name, servings: recipeServingsNumber, ingredients };
+    setSavedRecipes((current) => [recipe, ...current.filter((item) => item.id !== recipe.id)].slice(0, 20));
+    const typeLabels = { breakfast: "Завтрак", lunch: "Обед", dinner: "Ужин" };
+    const meal: PlannedMeal = {
+      id: `${todayKey}-${mealType}`,
+      type: mealType,
+      title: `${typeLabels[mealType]}: ${name}`,
+      components: ingredients.map((ingredient) => `${ingredient.name} ${Math.round(ingredient.grams / recipeServingsNumber)} г`),
+      calories: recipePerServing.calories,
+      protein: recipePerServing.protein,
+      recipe,
+    };
+    setJournal((old) => {
+      const entry = old[todayKey];
+      return {
+        ...old,
+        [todayKey]: {
+          ...entry,
+          date: todayKey,
+          tasks: { ...(entry?.tasks ?? emptyTasks()), [mealType]: true },
+          meals: [...(entry?.meals ?? []).filter((item) => item.type !== mealType), meal],
+          updatedAt: new Date().toISOString(),
+        },
+      };
+    });
+    setFoodMessage(`${name}: ${recipePerServing.calories} ккал на порцию добавлено в маршрут`);
+    setRecipeName("");
+    setRecipeServings("2");
+    setRecipeIngredients([]);
+    setRecipeOpen(false);
+    setTimeout(() => setFoodMessage(""), 2600);
+  };
+
   const editPlannedMeal = (meal: PlannedMeal) => {
     setMealType(meal.type);
     setPlanMode("food");
@@ -664,6 +783,7 @@ export default function Home() {
       setCustomDishOpen(true);
       setRememberCustomDish(false);
     }
+    if (meal.recipe) chooseSavedRecipe(meal.recipe);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -776,7 +896,7 @@ export default function Home() {
   };
 
   const downloadBackup = () => {
-    const backup = { version: 1, exportedAt: new Date().toISOString(), profile, journal, checkIns, coachHistory, foodExclusions, pilotFeedback, favoriteDishes, savedProducts, workoutPlace, workoutLimits };
+    const backup = { version: 1, exportedAt: new Date().toISOString(), profile, journal, checkIns, coachHistory, foodExclusions, pilotFeedback, favoriteDishes, savedProducts, savedRecipes, workoutPlace, workoutLimits };
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -800,6 +920,7 @@ export default function Home() {
         pilotFeedback?: PilotFeedback[];
         favoriteDishes?: FavoriteDish[];
         savedProducts?: SavedProduct[];
+        savedRecipes?: SavedRecipe[];
         workoutPlace?: WorkoutPlace;
         workoutLimits?: WorkoutLimit[];
       };
@@ -812,6 +933,7 @@ export default function Home() {
       if (restored.pilotFeedback) setPilotFeedback(restored.pilotFeedback);
       if (restored.favoriteDishes) setFavoriteDishes(restored.favoriteDishes);
       if (restored.savedProducts) setSavedProducts(restored.savedProducts);
+      if (restored.savedRecipes) setSavedRecipes(restored.savedRecipes);
       if (restored.workoutPlace) setWorkoutPlace(restored.workoutPlace);
       if (restored.workoutLimits) setWorkoutLimits(restored.workoutLimits);
       const restoredWeights = weightEntries(restored.journal);
@@ -1030,6 +1152,7 @@ export default function Home() {
               </div>
               {favoriteDishes.length > 0 && <div className="favorite-dishes"><span>Любимые блюда</span><div>{favoriteDishes.map((dish) => <div key={dish.id}><button onClick={() => chooseFavoriteDish(dish)}><strong>{dish.name}</strong><small>{calculatePortionNutrition(dish.grams, dish.caloriesPer100, dish.proteinPer100).calories} ккал · {dish.grams} г</small></button><button className="favorite-remove" onClick={() => setFavoriteDishes((current) => current.filter((item) => item.id !== dish.id))} aria-label={`Удалить ${dish.name} из любимых`}>×</button></div>)}</div></div>}
               {savedProducts.length > 0 && <div className="favorite-dishes saved-products"><span>Мои продукты</span><div>{savedProducts.map((product) => <div key={product.id}><button onClick={() => chooseSavedProduct(product)}><strong>{product.name}</strong><small>{product.caloriesPer100} ккал · {product.proteinPer100} г белка / 100 г</small></button><button className="favorite-remove" onClick={() => setSavedProducts((current) => current.filter((item) => item.id !== product.id))} aria-label={`Удалить ${product.name} из моих продуктов`}>×</button></div>)}</div></div>}
+              {savedRecipes.length > 0 && <div className="favorite-dishes saved-recipes"><span>Мои рецепты</span><div>{savedRecipes.map((recipe) => { const total = recipe.ingredients.reduce((sum, ingredient) => sum + calculatePortionNutrition(ingredient.grams, ingredient.caloriesPer100, ingredient.proteinPer100).calories, 0); return <div key={recipe.id}><button onClick={() => chooseSavedRecipe(recipe)}><strong>{recipe.name}</strong><small>{Math.round(total / recipe.servings)} ккал · 1 порция</small></button><button className="favorite-remove" onClick={() => setSavedRecipes((current) => current.filter((item) => item.id !== recipe.id))} aria-label={`Удалить рецепт ${recipe.name}`}>×</button></div>; })}</div></div>}
               <div className={`custom-dish ${customDishOpen ? "open" : ""}`}>
                 <button className="custom-dish-toggle" onClick={() => setCustomDishOpen((open) => !open)} aria-expanded={customDishOpen}><span>＋</span><div><strong>Добавить своё блюдо</strong><small>Вес × ккал на 100 г — Forma посчитает итог</small></div><b>{customDishOpen ? "Скрыть" : "Добавить"}</b></button>
                 {customDishOpen && <div className="custom-dish-form">
@@ -1039,6 +1162,17 @@ export default function Home() {
                   <label>Белок на 100 г <span>необязательно</span><input type="number" min="0" max="100" inputMode="decimal" value={customDish.proteinPer100} onChange={(event) => setCustomDish((dish) => ({ ...dish, proteinPer100: event.target.value }))} placeholder="Например, 8" /></label>
                   <div className="custom-dish-total"><span>В этой порции</span><strong>{customDishCalories} ккал</strong><small>{customDishProtein > 0 ? `${customDishProtein} г белка` : "белок можно не указывать"}</small></div>
                   <div className="custom-dish-actions"><label><input type="checkbox" checked={rememberCustomDish} onChange={(event) => setRememberCustomDish(event.target.checked)} />Запомнить блюдо</label><div className="custom-dish-buttons"><button className="custom-product-save" onClick={saveProductToLibrary} disabled={!customDish.name.trim() || !customDish.caloriesPer100}>Сохранить продукт</button><button className="custom-dish-add" onClick={addCustomDishToToday} disabled={!customDish.name.trim() || !customDish.caloriesPer100}>Добавить в {mealType === "breakfast" ? "завтрак" : mealType === "lunch" ? "обед" : "ужин"}</button></div></div>
+                </div>}
+              </div>
+              <div className={`recipe-builder ${recipeOpen ? "open" : ""}`}>
+                <button className="custom-dish-toggle" onClick={() => setRecipeOpen((open) => !open)} aria-expanded={recipeOpen}><span>≡</span><div><strong>Составить рецепт</strong><small>Несколько продуктов → калории одной порции</small></div><b>{recipeOpen ? "Скрыть" : "Составить"}</b></button>
+                {recipeOpen && <div className="recipe-form">
+                  {savedProducts.length === 0 ? <p className="recipe-empty">Сначала сохраните продукты выше — затем соберите из них рецепт.</p> : <>
+                    <div className="recipe-basics"><label>Название рецепта<input value={recipeName} onChange={(event) => setRecipeName(event.target.value)} placeholder="Например, сырники" /></label><label>Получится порций<input type="number" min="1" max="20" inputMode="numeric" value={recipeServings} onChange={(event) => setRecipeServings(event.target.value)} /></label></div>
+                    <div className="recipe-add-row"><label>Продукт<select value={selectedRecipeProduct?.id ?? ""} onChange={(event) => setRecipeProductId(event.target.value)}>{savedProducts.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label><label>Вес в рецепте, г<input type="number" min="1" max="5000" inputMode="decimal" value={recipeIngredientGrams} onChange={(event) => setRecipeIngredientGrams(event.target.value)} /></label><button onClick={addRecipeIngredient}>Добавить ингредиент</button></div>
+                    <div className="recipe-ingredients">{recipeIngredients.length === 0 ? <p>Добавьте продукты по одному.</p> : recipeIngredients.map((ingredient) => { const nutrition = calculatePortionNutrition(Number(ingredient.grams), ingredient.caloriesPer100, ingredient.proteinPer100); return <article key={ingredient.productId}><div><strong>{ingredient.name}</strong><small>{ingredient.grams} г · {nutrition.calories} ккал</small></div><button onClick={() => setRecipeIngredients((current) => current.filter((item) => item.productId !== ingredient.productId))} aria-label={`Убрать ${ingredient.name} из рецепта`}>×</button></article>; })}</div>
+                    <div className="recipe-result"><div><span>Весь рецепт</span><strong>{recipeTotals.calories} ккал</strong><small>{recipeTotals.protein} г белка</small></div><div><span>Одна порция</span><strong>{recipePerServing.calories} ккал</strong><small>{recipePerServing.protein} г белка</small></div><button onClick={saveRecipeToToday} disabled={!recipeName.trim() || recipeIngredients.length === 0}>Сохранить и добавить в {mealType === "breakfast" ? "завтрак" : mealType === "lunch" ? "обед" : "ужин"}</button></div>
+                  </>}
                 </div>}
               </div>
               <div className="builder-layout">
