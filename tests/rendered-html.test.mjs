@@ -51,7 +51,21 @@ test("pilot essentials are present in the product source", async () => {
   assert.match(page, /Где тренируемся\?/);
   assert.match(page, /Беречь колени/);
   assert.match(page, /gymWorkoutExercises/);
+  assert.match(page, /Войти и синхронизировать/);
+  assert.match(page, /fetch\("\/api\/account"/);
+  assert.match(page, /fetch\("\/api\/sync"/);
   assert.match(page, /Данные хранятся локально/);
+});
+
+test("account sync API is protected and backed by D1", async () => {
+  const route = await readFile(new URL("../app/api/sync/route.ts", import.meta.url), "utf8");
+  const schema = await readFile(new URL("../db/schema.ts", import.meta.url), "utf8");
+  assert.match(route, /getChatGPTUser/);
+  assert.match(route, /MAX_STATE_BYTES/);
+  assert.match(route, /userStates/);
+  assert.match(route, /export async function DELETE/);
+  assert.match(schema, /user_states/);
+  assert.match(schema, /stateJson/);
 });
 
 test("web app manifest uses Forma branding", async () => {

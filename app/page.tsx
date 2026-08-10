@@ -103,6 +103,27 @@ type FoodExclusion = "meat" | "fish" | "dairy" | "eggs";
 type DietProfile = "balanced" | "vegetarian" | "pescatarian" | "vegan";
 type FoodAllergen = "milk" | "eggs_allergen" | "fish_allergen" | "soy" | "wheat" | "nuts" | "sesame";
 
+type AccountUser = { displayName: string; email: string };
+type SyncStatus = "local" | "checking" | "saving" | "saved" | "error";
+type SyncedState = {
+  version: 1;
+  profile: Profile;
+  journal: Journal;
+  checkIns: CheckIn[];
+  coachHistory: CoachRecord[];
+  foodExclusions: FoodExclusion[];
+  dietProfile: DietProfile;
+  foodAllergens: FoodAllergen[];
+  pilotFeedback: PilotFeedback[];
+  favoriteDishes: FavoriteDish[];
+  savedProducts: SavedProduct[];
+  savedRecipes: SavedRecipe[];
+  workoutPlace: WorkoutPlace;
+  workoutLimits: WorkoutLimit[];
+  onboardingComplete: boolean;
+  eveningReminder: boolean;
+};
+
 const dietProfileLabels: Record<DietProfile, { title: string; hint: string }> = {
   balanced: { title: "Обычный", hint: "Все группы" },
   vegetarian: { title: "Без мяса", hint: "Без мяса и рыбы" },
@@ -370,7 +391,31 @@ export default function Home() {
   const [pilotFeedback, setPilotFeedback] = useState<PilotFeedback[]>([]);
   const [eveningReminder, setEveningReminder] = useState(true);
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
+  const [accountUser, setAccountUser] = useState<AccountUser | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("checking");
+  const [syncUpdatedAt, setSyncUpdatedAt] = useState<string | null>(null);
+  const [syncReady, setSyncReady] = useState(false);
+  const initialSyncStartedRef = useRef(false);
   const backupInputRef = useRef<HTMLInputElement>(null);
+
+  const syncSnapshot = useMemo<SyncedState>(() => ({
+    version: 1,
+    profile,
+    journal,
+    checkIns,
+    coachHistory,
+    foodExclusions,
+    dietProfile,
+    foodAllergens,
+    pilotFeedback,
+    favoriteDishes,
+    savedProducts,
+    savedRecipes,
+    workoutPlace,
+    workoutLimits,
+    onboardingComplete,
+    eveningReminder,
+  }), [profile, journal, checkIns, coachHistory, foodExclusions, dietProfile, foodAllergens, pilotFeedback, favoriteDishes, savedProducts, savedRecipes, workoutPlace, workoutLimits, onboardingComplete, eveningReminder]);
 
   useEffect(() => {
     try {
@@ -490,6 +535,93 @@ export default function Home() {
     localStorage.setItem("forma80-workout-place", workoutPlace);
     localStorage.setItem("forma80-workout-limits", JSON.stringify(workoutLimits));
   }, [profile, journal, checkIns, coachHistory, pilotFeedback, favoriteDishes, savedProducts, savedRecipes, workoutPlace, workoutLimits, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated || initialSyncStartedRef.current) return;
+    initialSyncStartedRef.current = true;
+    let cancelled = false;
+
+    const startSync = async () => {
+      setSyncStatus("checking");
+      try {
+        const accountResponse = await fetch("/api/account", { cache: "no-store" });
+        if (accountResponse.status === 401) {
+          if (!cancelled) setSyncStatus("local");
+          return;
+        }
+        if (!accountResponse.ok) throw new Error("account unavailable");
+        const accountPayload = await accountResponse.json() as { user: AccountUser };
+        if (cancelled) return;
+        setAccountUser(accountPayload.user);
+
+        const syncResponse = await fetch("/api/sync", { cache: "no-store" });
+        if (!syncResponse.ok) throw new Error("sync unavailable");
+        const syncPayload = await syncResponse.json() as { state: SyncedState | null; updatedAt: string | null };
+        if (cancelled) return;
+
+        if (syncPayload.state?.version === 1) {
+          const remote = syncPayload.state;
+          setProfile({ ...initialProfile, ...remote.profile });
+          setJournal(remote.journal ?? {});
+          setCheckIns(remote.checkIns ?? []);
+          setCoachHistory(remote.coachHistory ?? []);
+          setFoodExclusions(remote.foodExclusions ?? []);
+          setDietProfile(remote.dietProfile ?? "balanced");
+          setFoodAllergens(remote.foodAllergens ?? []);
+          setPilotFeedback(remote.pilotFeedback ?? []);
+          setFavoriteDishes(remote.favoriteDishes ?? []);
+          setSavedProducts(remote.savedProducts ?? []);
+          setSavedRecipes(remote.savedRecipes ?? []);
+          setWorkoutPlace(remote.workoutPlace ?? "home");
+          setWorkoutLimits(remote.workoutLimits ?? []);
+          setOnboardingComplete(remote.onboardingComplete ?? true);
+          setShowSetup(!(remote.onboardingComplete ?? true));
+          setEveningReminder(remote.eveningReminder ?? true);
+          setWeightDraft(String(weightEntries(remote.journal ?? {}).at(-1)?.weight ?? remote.profile?.weight ?? initialProfile.weight));
+          setSyncUpdatedAt(syncPayload.updatedAt);
+        } else {
+          const uploadResponse = await fetch("/api/sync", {
+            method: "PUT",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ state: syncSnapshot }),
+          });
+          if (!uploadResponse.ok) throw new Error("initial upload failed");
+          const uploaded = await uploadResponse.json() as { updatedAt: string | null };
+          setSyncUpdatedAt(uploaded.updatedAt);
+        }
+        if (!cancelled) {
+          setSyncReady(true);
+          setSyncStatus("saved");
+        }
+      } catch {
+        if (!cancelled) setSyncStatus("error");
+      }
+    };
+
+    void startSync();
+    return () => { cancelled = true; };
+  }, [hydrated, syncSnapshot]);
+
+  useEffect(() => {
+    if (!hydrated || !syncReady || !accountUser) return;
+    const timer = window.setTimeout(async () => {
+      setSyncStatus("saving");
+      try {
+        const response = await fetch("/api/sync", {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ state: syncSnapshot }),
+        });
+        if (!response.ok) throw new Error("save failed");
+        const payload = await response.json() as { updatedAt: string | null };
+        setSyncUpdatedAt(payload.updatedAt);
+        setSyncStatus("saved");
+      } catch {
+        setSyncStatus("error");
+      }
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [accountUser, hydrated, syncReady, syncSnapshot]);
 
   useEffect(() => {
     if (!timerRunning || !workoutOpen) return;
@@ -1086,10 +1218,19 @@ export default function Home() {
     setFeedbackRating(null);
     setFeedbackNote("");
     setFeedbackOpen(false);
-    setDataMessage("Спасибо — отзыв сохранён на этом устройстве и попадёт в резервную копию.");
+    setDataMessage(accountUser ? "Спасибо — отзыв сохранён и синхронизирован с вашим аккаунтом." : "Спасибо — отзыв сохранён на этом устройстве и попадёт в резервную копию.");
   };
 
-  const deleteAllData = () => {
+  const deleteAllData = async () => {
+    if (accountUser) {
+      try {
+        const response = await fetch("/api/sync", { method: "DELETE" });
+        if (!response.ok) throw new Error("delete failed");
+      } catch {
+        setDataMessage("Не удалось удалить серверную копию. Проверьте соединение и повторите.");
+        return;
+      }
+    }
     Object.keys(localStorage).filter((key) => key.startsWith("forma80-")).forEach((key) => localStorage.removeItem(key));
     window.location.reload();
   };
@@ -1107,9 +1248,12 @@ export default function Home() {
           <button className={active === "coach" ? "active" : ""} onClick={() => setActive("coach")}>Коуч</button>
           <button className={active === "progress" ? "active" : ""} onClick={() => setActive("progress")}>Прогресс</button>
         </nav>
-        <button className="profile-button" onClick={() => setShowSetup(true)} aria-label="Настроить профиль">
-          <span>А</span><i>Настроить</i>
-        </button>
+        <div className="account-area">
+          {accountUser ? <div className="sync-account"><span title={syncUpdatedAt ? `Последнее сохранение: ${syncUpdatedAt}` : undefined}>{syncStatus === "saving" ? "Сохраняю…" : syncStatus === "error" ? "Ошибка синхронизации" : "Синхронизировано"}</span><small>{accountUser.email}</small><a href="/signout-with-chatgpt?return_to=%2F">Выйти</a></div> : <a className="sign-in-link" href="/signin-with-chatgpt?return_to=%2F" onClick={(event) => { if (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") { event.preventDefault(); setDataMessage("Вход доступен в опубликованной версии Forma. Локально данные продолжают храниться в этом браузере."); setShowDataTools(true); } }}>Войти и синхронизировать</a>}
+          <button className="profile-button" onClick={() => setShowSetup(true)} aria-label="Настроить профиль">
+            <span>{profile.name.trim().charAt(0).toUpperCase() || accountUser?.displayName.trim().charAt(0).toUpperCase() || "F"}</span><i>Настроить</i>
+          </button>
+        </div>
       </header>
 
       <section className="shell" id="top">
@@ -1435,10 +1579,10 @@ export default function Home() {
             {onboardingComplete && <button className="close" onClick={() => setShowSetup(false)} aria-label="Закрыть">×</button>}
             <div className="setup-progress"><span style={{ width: `${setupStep * 20}%` }} /></div>
             <p className="eyebrow">Шаг {setupStep} из 5</p>
-            {setupStep === 1 && <div className="setup-step"><h2 id="setup-title">Начнём с вашей точки</h2><p>Введите актуальные данные. Они останутся только на этом устройстве.</p><div className="form-grid"><label>Как обращаться<input value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} placeholder="Например, Анна" /></label><label>Возраст<input type="number" min="18" max="90" value={profile.age} onChange={(e) => setProfile({ ...profile, age: Number(e.target.value) })} /></label><label>Рост, см<input type="number" min="130" max="210" value={profile.height} onChange={(e) => setProfile({ ...profile, height: Number(e.target.value) })} /></label><label>Вес сейчас, кг<input type="number" min="40" max="250" step="0.1" value={profile.weight} onChange={(e) => setProfile({ ...profile, weight: Number(e.target.value) })} /></label></div><div className="source-note">Показатели домашних весов приблизительны. Для маршрута важнее динамика и самочувствие, а не одно измерение.</div></div>}
+            {setupStep === 1 && <div className="setup-step"><h2 id="setup-title">Начнём с вашей точки</h2><p>Введите актуальные данные. Без входа они останутся на этом устройстве; после входа Forma сохранит защищённую копию в вашем аккаунте.</p><div className="form-grid"><label>Как обращаться<input value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} placeholder="Например, Анна" /></label><label>Возраст<input type="number" min="18" max="90" value={profile.age} onChange={(e) => setProfile({ ...profile, age: Number(e.target.value) })} /></label><label>Рост, см<input type="number" min="130" max="210" value={profile.height} onChange={(e) => setProfile({ ...profile, height: Number(e.target.value) })} /></label><label>Вес сейчас, кг<input type="number" min="40" max="250" step="0.1" value={profile.weight} onChange={(e) => setProfile({ ...profile, weight: Number(e.target.value) })} /></label></div><div className="source-note">Показатели домашних весов приблизительны. Для маршрута важнее динамика и самочувствие, а не одно измерение.</div></div>}
             {setupStep === 2 && <div className="setup-step"><h2 id="setup-title">Выберите направление</h2><p>Цель должна поддерживать жизнь, а не превращать её в марафон ограничений.</p><label className="wide-label">Комфортный вес, кг<input type="number" min="45" max={profile.weight} step="0.5" value={profile.target} onChange={(e) => setProfile({ ...profile, target: Number(e.target.value) })} /></label><div className="choice-grid"><button className={profile.pace === 0.25 ? "selected" : ""} onClick={() => setProfile({ ...profile, pace: 0.25 })}><strong>Бережно</strong><span>≈ 0,25 кг/нед</span></button><button className={profile.pace === 0.35 ? "selected" : ""} onClick={() => setProfile({ ...profile, pace: 0.35 })}><strong>Умеренно</strong><span>≈ 0,35 кг/нед</span></button><button className={profile.pace === 0.5 ? "selected" : ""} onClick={() => setProfile({ ...profile, pace: 0.5 })}><strong>Активно</strong><span>≈ 0,5 кг/нед</span></button></div></div>}
             {setupStep === 3 && <div className="setup-step"><h2 id="setup-title">Как двигаетесь сейчас?</h2><p>Не выбирайте «идеальную себя». План оттолкнётся от реальной недели.</p><div className="choice-list"><button className={profile.activity === "low" ? "selected" : ""} onClick={() => setProfile({ ...profile, activity: "low" })}><span>Спокойно</span><small>Сидячая работа, до 5 000 шагов</small></button><button className={profile.activity === "medium" ? "selected" : ""} onClick={() => setProfile({ ...profile, activity: "medium" })}><span>Умеренно</span><small>5–8 тысяч шагов, 1–2 тренировки</small></button><button className={profile.activity === "high" ? "selected" : ""} onClick={() => setProfile({ ...profile, activity: "high" })}><span>Активно</span><small>Много движения, 3+ тренировки</small></button></div></div>}
-            {setupStep === 4 && <div className="setup-step consent-step"><h2 id="setup-title">Перед началом — две вещи</h2><p>Пилот помогает проверить удобство Forma. Это не медицинская программа и не диагностика.</p><label className="consent-check"><input type="checkbox" checked={pilotConsent} onChange={(event) => setPilotConsent(event.target.checked)} /><span><strong>Я понимаю границы пилота</strong>При боли, слабости или ухудшении самочувствия я остановлюсь и обращусь к специалисту.</span></label><div className="privacy-note"><strong>Ваши данные остаются у вас</strong><span>Forma хранит записи только в этом браузере. Их можно скачать или полностью удалить в разделе «Ваши данные».</span></div></div>}
+            {setupStep === 4 && <div className="setup-step consent-step"><h2 id="setup-title">Перед началом — две вещи</h2><p>Пилот помогает проверить удобство Forma. Это не медицинская программа и не диагностика.</p><label className="consent-check"><input type="checkbox" checked={pilotConsent} onChange={(event) => setPilotConsent(event.target.checked)} /><span><strong>Я понимаю границы пилота</strong>При боли, слабости или ухудшении самочувствия я остановлюсь и обращусь к специалисту.</span></label><div className="privacy-note"><strong>Ваши данные остаются у вас</strong><span>{accountUser ? "Forma хранит записи в браузере и синхронизирует защищённую копию с вашим аккаунтом." : "Без входа Forma хранит записи только в этом браузере. Войти и включить синхронизацию можно в шапке."} Данные можно скачать или полностью удалить в разделе «Ваши данные».</span></div></div>}
             {setupStep === 5 && <div className="setup-step summary-step"><h2 id="setup-title">Маршрут готов</h2><p>Это стартовые ориентиры. Через 14 дней Forma посмотрит на тренд и предложит корректировку.</p><div className="summary-numbers"><div><strong>{metrics.calories}</strong><span>ккал/день</span></div><div><strong>{metrics.protein} г</strong><span>белка</span></div><div><strong>{metrics.weeks}</strong><span>недель</span></div></div><ul><li>3 основных приёма пищи без запретов</li><li>2 короткие силовые в неделю</li><li>Начальная цель — 7 000 шагов</li><li>Еженедельная сверка самочувствия</li></ul></div>}
             {setupMessage && <p className="setup-message" role="alert">{setupMessage}</p>}
             <div className="modal-actions"><button className="back" disabled={setupStep === 1} onClick={() => { setSetupMessage(""); setSetupStep((s) => s - 1); }}>Назад</button><button className="primary" onClick={() => setupStep < 5 ? continueSetup() : saveSetup()}>{saved ? "Сохранено ✓" : setupStep === 5 ? "Начать маршрут" : "Продолжить"}</button></div>
@@ -1485,7 +1629,7 @@ export default function Home() {
             <section className="report-block"><div className="report-block-title"><span>01</span><h2>Тренд и выполнение</h2></div><div className="report-two-cols"><p><span>Расчётный темп</span><strong>{coachDecision.weeklyRate !== null ? `${coachDecision.weeklyRate.toFixed(2).replace(".", ",")} кг/нед` : "Недостаточно данных"}</strong></p><p><span>Среднее выполнение</span><strong>{coachDecision.adherence !== null ? `${coachDecision.adherence}%` : "Недостаточно данных"}</strong></p></div>{weights.length > 0 && <table><thead><tr><th>Дата</th><th>Вес</th><th>Талия</th><th>Заметка</th></tr></thead><tbody>{[...weights].reverse().slice(0, 8).map((entry) => <tr key={entry.date}><td>{shortDate(entry.date)}</td><td>{entry.weight.toFixed(1).replace(".", ",")} кг</td><td>{entry.waist ? `${entry.waist} см` : "—"}</td><td>{entry.note ?? "—"}</td></tr>)}</tbody></table>}</section>
             <section className="report-block"><div className="report-block-title"><span>02</span><h2>Последняя сверка</h2></div>{latestReportCheckIn ? <div className="report-checkin"><p>Голод<strong>{latestReportCheckIn.hunger}/5</strong></p><p>Энергия<strong>{latestReportCheckIn.energy}/5</strong></p><p>Сложность<strong>{latestReportCheckIn.difficulty}/5</strong></p><p>Стресс<strong>{latestReportCheckIn.stress ?? "—"}/5</strong></p><p>Сон<strong>{latestReportCheckIn.sleepQuality ?? "—"}/5</strong></p><p>Цикл<strong>{latestReportCheckIn.cycle === "period" ? "менструация" : latestReportCheckIn.cycle === "before" ? "перед менструацией" : latestReportCheckIn.cycle === "after" ? "после менструации" : "не учитывается"}</strong></p></div> : <p className="report-empty">Сверка пока не заполнена.</p>}</section>
             <section className="report-block report-coach-result"><div className="report-block-title"><span>03</span><h2>Текущее решение Forma</h2></div><h3>{coachDecision.title}</h3><p>{coachDecision.summary}</p><strong>{coachDecision.action}</strong></section>
-            <footer><span>Данные хранятся локально на устройстве пользователя.</span><span>Forma · {todayKey}</span></footer>
+            <footer><span>{accountUser ? "Данные синхронизированы с аккаунтом пользователя." : "Данные хранятся локально на устройстве пользователя."}</span><span>Forma · {todayKey}</span></footer>
           </section>
         </div>
       )}
@@ -1496,7 +1640,7 @@ export default function Home() {
             <button className="close" onClick={() => setShowDataTools(false)} aria-label="Закрыть">×</button>
             <p className="eyebrow">Просто и безопасно</p>
             <h2 id="data-tools-title">Ваши данные</h2>
-            <p className="data-tools-lead">Всё хранится только на этом устройстве. Сохраните копию, чтобы не потерять прогресс.</p>
+            <p className="data-tools-lead">{accountUser ? "Прогресс хранится на устройстве и синхронизируется с вашим аккаунтом. Резервную копию также можно скачать вручную." : "Без входа всё хранится только на этом устройстве. Сохраните копию, чтобы не потерять прогресс."}</p>
             <div className="data-tool-list">
               <article><span>↓</span><div><strong>Сохранить копию</strong><p>Один файл со всем прогрессом.</p></div><button onClick={downloadBackup}>Сохранить</button></article>
               <article><span>↑</span><div><strong>Восстановить копию</strong><p>Вернуть данные из файла Forma.</p></div><button onClick={() => backupInputRef.current?.click()}>Выбрать файл</button><input ref={backupInputRef} type="file" accept="application/json,.json" onChange={(event) => restoreBackup(event.target.files?.[0])} hidden /></article>
