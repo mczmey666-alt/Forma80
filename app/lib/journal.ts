@@ -32,6 +32,7 @@ export type PlannedMeal = {
     grams: number;
     caloriesPer100: number;
     proteinPer100: number;
+    allergens?: string[];
   };
   recipe?: {
     id: string;
@@ -43,6 +44,7 @@ export type PlannedMeal = {
       grams: number;
       caloriesPer100: number;
       proteinPer100: number;
+      allergens?: string[];
     }>;
   };
 };

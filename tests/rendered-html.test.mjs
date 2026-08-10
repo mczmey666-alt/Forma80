@@ -42,6 +42,11 @@ test("pilot essentials are present in the product source", async () => {
   assert.match(page, /Мои рецепты/);
   assert.match(page, /forma80-saved-recipes/);
   assert.match(page, /saveRecipeToToday/);
+  assert.match(page, /Как вы питаетесь\?/);
+  assert.match(page, /Пищевая аллергия/);
+  assert.match(page, /forma80-food-allergens/);
+  assert.match(page, /dietProfileExclusions/);
+  assert.match(page, /Аллергены в продукте/);
   assert.match(page, /Питание за день/);
   assert.match(page, /Где тренируемся\?/);
   assert.match(page, /Беречь колени/);

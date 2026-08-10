@@ -64,6 +64,7 @@ type FavoriteDish = {
   grams: number;
   caloriesPer100: number;
   proteinPer100: number;
+  allergens?: FoodAllergen[];
 };
 
 type SavedProduct = {
@@ -71,6 +72,7 @@ type SavedProduct = {
   name: string;
   caloriesPer100: number;
   proteinPer100: number;
+  allergens?: FoodAllergen[];
 };
 
 type RecipeIngredientDraft = SavedProduct & {
@@ -88,6 +90,7 @@ type SavedRecipe = {
     grams: number;
     caloriesPer100: number;
     proteinPer100: number;
+    allergens?: FoodAllergen[];
   }>;
 };
 
@@ -97,6 +100,32 @@ type InstallPromptEvent = Event & {
 };
 
 type FoodExclusion = "meat" | "fish" | "dairy" | "eggs";
+type DietProfile = "balanced" | "vegetarian" | "pescatarian" | "vegan";
+type FoodAllergen = "milk" | "eggs_allergen" | "fish_allergen" | "soy" | "wheat" | "nuts" | "sesame";
+
+const dietProfileLabels: Record<DietProfile, { title: string; hint: string }> = {
+  balanced: { title: "Обычный", hint: "Все группы" },
+  vegetarian: { title: "Без мяса", hint: "Без мяса и рыбы" },
+  pescatarian: { title: "С рыбой", hint: "Без мяса" },
+  vegan: { title: "Растительный", hint: "Без животных продуктов" },
+};
+
+const dietProfileExclusions: Record<DietProfile, FoodExclusion[]> = {
+  balanced: [],
+  vegetarian: ["meat", "fish"],
+  pescatarian: ["meat"],
+  vegan: ["meat", "fish", "dairy", "eggs"],
+};
+
+const foodAllergenLabels: Record<FoodAllergen, string> = {
+  milk: "Молоко",
+  eggs_allergen: "Яйца",
+  fish_allergen: "Рыба",
+  soy: "Соя",
+  wheat: "Пшеница",
+  nuts: "Орехи",
+  sesame: "Кунжут",
+};
 
 const foodExclusionLabels: Record<FoodExclusion, string> = {
   meat: "Без мяса",
@@ -105,14 +134,22 @@ const foodExclusionLabels: Record<FoodExclusion, string> = {
   eggs: "Без яиц",
 };
 
-const foodTags: Record<string, FoodExclusion[]> = {
+const foodTags: Record<string, Array<FoodExclusion | FoodAllergen>> = {
   "Куриное филе": ["meat"],
   "Индейка": ["meat"],
-  "Белая рыба": ["fish"],
-  "Творог 5%": ["dairy"],
-  "Греческий йогурт": ["dairy"],
-  "Кефир 1%": ["dairy"],
-  "Яйца и белки": ["eggs"],
+  "Белая рыба": ["fish", "fish_allergen"],
+  "Творог 5%": ["dairy", "milk"],
+  "Греческий йогурт": ["dairy", "milk"],
+  "Кефир 1%": ["dairy", "milk"],
+  "Яйца и белки": ["eggs", "eggs_allergen"],
+  "Тофу": ["soy"],
+  "Соевый напиток": ["soy"],
+  "Булгур": ["wheat"],
+  "Цельнозерновой хлеб": ["wheat"],
+  "Цельнозерновая паста": ["wheat"],
+  "Орехи": ["nuts"],
+  "Тахини": ["sesame"],
+  "Хумус": ["sesame"],
 };
 
 const initialProfile: Profile = {
@@ -294,9 +331,13 @@ export default function Home() {
   const [mealType, setMealType] = useState<PlannedMeal["type"]>("lunch");
   const [foodPicks, setFoodPicks] = useState<Record<FoodGroup, number>>({ protein: 0, vegetables: 0, carbs: 0, fats: 0, side: 0 });
   const [foodExclusions, setFoodExclusions] = useState<FoodExclusion[]>([]);
+  const [dietProfile, setDietProfile] = useState<DietProfile>("balanced");
+  const [foodAllergens, setFoodAllergens] = useState<FoodAllergen[]>([]);
+  const [allergensOpen, setAllergensOpen] = useState(false);
   const [foodMessage, setFoodMessage] = useState("");
   const [customDishOpen, setCustomDishOpen] = useState(false);
   const [customDish, setCustomDish] = useState<CustomDishDraft>({ name: "", grams: "250", caloriesPer100: "", proteinPer100: "" });
+  const [customProductAllergens, setCustomProductAllergens] = useState<FoodAllergen[]>([]);
   const [rememberCustomDish, setRememberCustomDish] = useState(true);
   const [favoriteDishes, setFavoriteDishes] = useState<FavoriteDish[]>([]);
   const [savedProducts, setSavedProducts] = useState<SavedProduct[]>([]);
@@ -340,6 +381,8 @@ export default function Home() {
       const storedCoachHistory = localStorage.getItem("forma80-coach-history");
       const storedReminder = localStorage.getItem("forma80-evening-reminder");
       const storedFoodExclusions = localStorage.getItem("forma80-food-exclusions");
+      const storedDietProfile = localStorage.getItem("forma80-diet-profile");
+      const storedFoodAllergens = localStorage.getItem("forma80-food-allergens");
       const storedFeedback = localStorage.getItem("forma80-feedback");
       const storedFavoriteDishes = localStorage.getItem("forma80-favorite-dishes");
       const storedSavedProducts = localStorage.getItem("forma80-saved-products");
@@ -382,6 +425,12 @@ export default function Home() {
       if (storedCoachHistory) setCoachHistory(JSON.parse(storedCoachHistory));
       if (storedReminder !== null) setEveningReminder(storedReminder === "true");
       if (storedFoodExclusions) setFoodExclusions(JSON.parse(storedFoodExclusions));
+      if (storedDietProfile && Object.hasOwn(dietProfileLabels, storedDietProfile)) setDietProfile(storedDietProfile as DietProfile);
+      if (storedFoodAllergens) {
+        const parsedAllergens = JSON.parse(storedFoodAllergens) as FoodAllergen[];
+        setFoodAllergens(parsedAllergens);
+        if (parsedAllergens.length) setAllergensOpen(true);
+      }
       if (storedFeedback) setPilotFeedback(JSON.parse(storedFeedback));
       if (storedFavoriteDishes) setFavoriteDishes(JSON.parse(storedFavoriteDishes));
       if (storedSavedProducts) setSavedProducts(JSON.parse(storedSavedProducts));
@@ -401,19 +450,22 @@ export default function Home() {
 
   useEffect(() => {
     localStorage.setItem("forma80-food-exclusions", JSON.stringify(foodExclusions));
+    localStorage.setItem("forma80-diet-profile", dietProfile);
+    localStorage.setItem("forma80-food-allergens", JSON.stringify(foodAllergens));
+    const effectiveExclusions = [...new Set([...dietProfileExclusions[dietProfile], ...foodExclusions])];
     // Keep the selected plate valid when a user excludes its current product.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setFoodPicks((current) => {
       const next = { ...current };
       (Object.keys(foods) as FoodGroup[]).forEach((group) => {
         const selected = foods[group][next[group]];
-        if (selected && !(foodTags[selected.name] ?? []).some((tag) => foodExclusions.includes(tag))) return;
-        const firstAllowed = foods[group].findIndex((food) => !(foodTags[food.name] ?? []).some((tag) => foodExclusions.includes(tag)));
+        if (selected && !(foodTags[selected.name] ?? []).some((tag) => effectiveExclusions.includes(tag as FoodExclusion) || foodAllergens.includes(tag as FoodAllergen))) return;
+        const firstAllowed = foods[group].findIndex((food) => !(foodTags[food.name] ?? []).some((tag) => effectiveExclusions.includes(tag as FoodExclusion) || foodAllergens.includes(tag as FoodAllergen)));
         next[group] = Math.max(0, firstAllowed);
       });
       return next;
     });
-  }, [foodExclusions]);
+  }, [dietProfile, foodExclusions, foodAllergens]);
 
   useEffect(() => {
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => undefined);
@@ -503,7 +555,10 @@ export default function Home() {
   const baseWorkoutExercises = workoutPlace === "gym" ? gymWorkoutExercises : workoutExercises;
   const adaptedWorkoutExercises = adaptWorkoutExercises(baseWorkoutExercises, workoutLimits);
   const activeWorkoutExercises = recoveryActive ? adaptedWorkoutExercises.slice(0, 3).map((exercise) => ({ ...exercise, seconds: Math.max(30, exercise.seconds - 10), reps: exercise.reps.replace(/\d+–\d+|\d+/, "8") })) : adaptedWorkoutExercises;
-  const foodAllowed = (name: string) => !(foodTags[name] ?? []).some((tag) => foodExclusions.includes(tag));
+  const effectiveFoodExclusions = [...new Set([...dietProfileExclusions[dietProfile], ...foodExclusions])];
+  const allergensAllowed = (allergens: FoodAllergen[] = []) => !allergens.some((allergen) => foodAllergens.includes(allergen));
+  const foodAllowed = (name: string) => !(foodTags[name] ?? []).some((tag) => effectiveFoodExclusions.includes(tag as FoodExclusion) || foodAllergens.includes(tag as FoodAllergen));
+  const availableSavedProducts = savedProducts.filter((product) => allergensAllowed(product.allergens));
   const selectedFoods = (Object.keys(foods) as FoodGroup[]).map((group) => foods[group][foodPicks[group]]);
   const availableTemplates = mealTemplates.filter((template) => (Object.keys(template.picks) as FoodGroup[]).every((group) => foodAllowed(foods[group][template.picks[group]].name)));
   const visibleQuickWorkouts = quickWorkoutFilter === "all" ? quickWorkouts : quickWorkouts.filter((item) => item.category === quickWorkoutFilter);
@@ -513,7 +568,7 @@ export default function Home() {
   const customDishCaloriesPer100 = Number(customDish.caloriesPer100.replace(",", "."));
   const customDishProteinPer100 = customDish.proteinPer100 ? Number(customDish.proteinPer100.replace(",", ".")) : 0;
   const { calories: customDishCalories, protein: customDishProtein } = calculatePortionNutrition(customDishGrams, customDishCaloriesPer100, customDishProteinPer100);
-  const selectedRecipeProduct = savedProducts.find((product) => product.id === recipeProductId) ?? savedProducts[0];
+  const selectedRecipeProduct = availableSavedProducts.find((product) => product.id === recipeProductId) ?? availableSavedProducts[0];
   const recipeServingsNumber = Number(recipeServings.replace(",", "."));
   const recipeTotals = recipeIngredients.reduce((total, ingredient) => {
     const nutrition = calculatePortionNutrition(Number(ingredient.grams.replace(",", ".")), ingredient.caloriesPer100, ingredient.proteinPer100);
@@ -591,7 +646,7 @@ export default function Home() {
         [todayKey]: {
           ...entry,
           date: todayKey,
-          tasks: entry?.tasks ?? emptyTasks(),
+          tasks: { ...(entry?.tasks ?? emptyTasks()), [mealType]: true },
           meals: [...(entry?.meals ?? []).filter((item) => item.type !== mealType), meal],
           updatedAt: new Date().toISOString(),
         },
@@ -619,6 +674,10 @@ export default function Home() {
       setFoodMessage("Проверьте белок: от 0 до 100 г на 100 г продукта");
       return;
     }
+    if (!allergensAllowed(customProductAllergens)) {
+      setFoodMessage("Это блюдо содержит выбранный аллерген — проверьте состав");
+      return;
+    }
     const typeLabels = { breakfast: "Завтрак", lunch: "Обед", dinner: "Ужин" };
     const meal: PlannedMeal = {
       id: `${todayKey}-${mealType}`,
@@ -627,7 +686,7 @@ export default function Home() {
       components: [`${Math.round(customDishGrams)} г · ${customDishCaloriesPer100} ккал на 100 г`],
       calories: customDishCalories,
       protein: customDishProtein,
-      customDish: { name, grams: customDishGrams, caloriesPer100: customDishCaloriesPer100, proteinPer100: customDishProteinPer100 },
+      customDish: { name, grams: customDishGrams, caloriesPer100: customDishCaloriesPer100, proteinPer100: customDishProteinPer100, allergens: customProductAllergens },
     };
     setJournal((old) => {
       const entry = old[todayKey];
@@ -636,24 +695,30 @@ export default function Home() {
         [todayKey]: {
           ...entry,
           date: todayKey,
-          tasks: entry?.tasks ?? emptyTasks(),
+          tasks: { ...(entry?.tasks ?? emptyTasks()), [mealType]: true },
           meals: [...(entry?.meals ?? []).filter((item) => item.type !== mealType), meal],
           updatedAt: new Date().toISOString(),
         },
       };
     });
     if (rememberCustomDish) {
-      const favorite: FavoriteDish = { id: name.toLocaleLowerCase("ru-RU"), name, grams: customDishGrams, caloriesPer100: customDishCaloriesPer100, proteinPer100: customDishProteinPer100 };
+      const favorite: FavoriteDish = { id: name.toLocaleLowerCase("ru-RU"), name, grams: customDishGrams, caloriesPer100: customDishCaloriesPer100, proteinPer100: customDishProteinPer100, allergens: customProductAllergens };
       setFavoriteDishes((current) => [favorite, ...current.filter((item) => item.id !== favorite.id)].slice(0, 12));
     }
     setFoodMessage(`${name}: ${customDishCalories} ккал добавлено в маршрут`);
     setCustomDish({ name: "", grams: "250", caloriesPer100: "", proteinPer100: "" });
+    setCustomProductAllergens([]);
     setCustomDishOpen(false);
     setTimeout(() => setFoodMessage(""), 2600);
   };
 
   const chooseFavoriteDish = (dish: FavoriteDish) => {
+    if (!allergensAllowed(dish.allergens)) {
+      setFoodMessage("Блюдо скрыто из-за выбранного аллергена");
+      return;
+    }
     setCustomDish({ name: dish.name, grams: String(dish.grams), caloriesPer100: String(dish.caloriesPer100), proteinPer100: dish.proteinPer100 ? String(dish.proteinPer100) : "" });
+    setCustomProductAllergens(dish.allergens ?? []);
     setCustomDishOpen(true);
     setRememberCustomDish(false);
   };
@@ -677,6 +742,7 @@ export default function Home() {
       name,
       caloriesPer100: customDishCaloriesPer100,
       proteinPer100: customDishProteinPer100,
+      allergens: customProductAllergens,
     };
     setSavedProducts((current) => [product, ...current.filter((item) => item.id !== product.id)].slice(0, 24));
     setFoodMessage(`${name} сохранён в «Мои продукты»`);
@@ -684,12 +750,17 @@ export default function Home() {
   };
 
   const chooseSavedProduct = (product: SavedProduct) => {
+    if (!allergensAllowed(product.allergens)) {
+      setFoodMessage("Продукт скрыт из-за выбранного аллергена");
+      return;
+    }
     setCustomDish((dish) => ({
       ...dish,
       name: product.name,
       caloriesPer100: String(product.caloriesPer100),
       proteinPer100: product.proteinPer100 ? String(product.proteinPer100) : "",
     }));
+    setCustomProductAllergens(product.allergens ?? []);
     setCustomDishOpen(true);
   };
 
@@ -714,6 +785,10 @@ export default function Home() {
   };
 
   const chooseSavedRecipe = (recipe: SavedRecipe) => {
+    if (recipe.ingredients.some((ingredient) => !allergensAllowed(ingredient.allergens))) {
+      setFoodMessage("Рецепт содержит выбранный аллерген");
+      return;
+    }
     setRecipeName(recipe.name);
     setRecipeServings(String(recipe.servings));
     setRecipeIngredients(recipe.ingredients.map((ingredient) => ({ ...ingredient, id: ingredient.productId, grams: String(ingredient.grams) })));
@@ -734,12 +809,17 @@ export default function Home() {
       setFoodMessage("Добавьте хотя бы один ингредиент");
       return;
     }
+    if (recipeIngredients.some((ingredient) => !allergensAllowed(ingredient.allergens))) {
+      setFoodMessage("Уберите ингредиент с выбранным аллергеном");
+      return;
+    }
     const ingredients = recipeIngredients.map((ingredient) => ({
       productId: ingredient.productId,
       name: ingredient.name,
       grams: Number(ingredient.grams.replace(",", ".")),
       caloriesPer100: ingredient.caloriesPer100,
       proteinPer100: ingredient.proteinPer100,
+      allergens: ingredient.allergens,
     }));
     const recipe: SavedRecipe = { id: name.toLocaleLowerCase("ru-RU"), name, servings: recipeServingsNumber, ingredients };
     setSavedRecipes((current) => [recipe, ...current.filter((item) => item.id !== recipe.id)].slice(0, 20));
@@ -782,6 +862,7 @@ export default function Home() {
       setCustomDish({ name: meal.customDish.name, grams: String(meal.customDish.grams), caloriesPer100: String(meal.customDish.caloriesPer100), proteinPer100: meal.customDish.proteinPer100 ? String(meal.customDish.proteinPer100) : "" });
       setCustomDishOpen(true);
       setRememberCustomDish(false);
+      setCustomProductAllergens((meal.customDish.allergens ?? []) as FoodAllergen[]);
     }
     if (meal.recipe) chooseSavedRecipe(meal.recipe);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -896,7 +977,7 @@ export default function Home() {
   };
 
   const downloadBackup = () => {
-    const backup = { version: 1, exportedAt: new Date().toISOString(), profile, journal, checkIns, coachHistory, foodExclusions, pilotFeedback, favoriteDishes, savedProducts, savedRecipes, workoutPlace, workoutLimits };
+    const backup = { version: 1, exportedAt: new Date().toISOString(), profile, journal, checkIns, coachHistory, foodExclusions, dietProfile, foodAllergens, pilotFeedback, favoriteDishes, savedProducts, savedRecipes, workoutPlace, workoutLimits };
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -917,6 +998,8 @@ export default function Home() {
         checkIns?: CheckIn[];
         coachHistory?: CoachRecord[];
         foodExclusions?: FoodExclusion[];
+        dietProfile?: DietProfile;
+        foodAllergens?: FoodAllergen[];
         pilotFeedback?: PilotFeedback[];
         favoriteDishes?: FavoriteDish[];
         savedProducts?: SavedProduct[];
@@ -930,6 +1013,11 @@ export default function Home() {
       setCheckIns(restored.checkIns);
       setCoachHistory(restored.coachHistory);
       if (restored.foodExclusions) setFoodExclusions(restored.foodExclusions);
+      if (restored.dietProfile && Object.hasOwn(dietProfileLabels, restored.dietProfile)) setDietProfile(restored.dietProfile);
+      if (restored.foodAllergens) {
+        setFoodAllergens(restored.foodAllergens);
+        if (restored.foodAllergens.length) setAllergensOpen(true);
+      }
       if (restored.pilotFeedback) setPilotFeedback(restored.pilotFeedback);
       if (restored.favoriteDishes) setFavoriteDishes(restored.favoriteDishes);
       if (restored.savedProducts) setSavedProducts(restored.savedProducts);
@@ -1142,17 +1230,18 @@ export default function Home() {
 
             {planMode === "food" && <section className="food-builder">
               <div className="tool-heading"><div><p className="eyebrow">Без весов и сложных рецептов</p><h2>Соберите свою тарелку</h2><p>Выберите по одному варианту из каждой группы. Порции уже рассчитаны как спокойный ориентир.</p></div><div className="meal-type" aria-label="Приём пищи"><button className={mealType === "breakfast" ? "active" : ""} onClick={() => setMealType("breakfast")}>Завтрак</button><button className={mealType === "lunch" ? "active" : ""} onClick={() => setMealType("lunch")}>Обед</button><button className={mealType === "dinner" ? "active" : ""} onClick={() => setMealType("dinner")}>Ужин</button></div></div>
-              <div className="food-preferences">
-                <div><strong>Что вы не едите?</strong><span>Forma запомнит выбор и скроет неподходящие продукты.</span></div>
-                <div><button className={foodExclusions.length === 0 ? "selected" : ""} onClick={() => setFoodExclusions([])}>Ем всё</button>{(Object.keys(foodExclusionLabels) as FoodExclusion[]).map((item) => <button key={item} className={foodExclusions.includes(item) ? "selected" : ""} aria-pressed={foodExclusions.includes(item)} onClick={() => setFoodExclusions((current) => current.includes(item) ? current.filter((value) => value !== item) : [...current, item])}>{foodExclusionLabels[item]}</button>)}</div>
+              <div className="nutrition-settings">
+                <div className="food-preferences"><div><strong>Как вы питаетесь?</strong><span>Выберите один понятный профиль.</span></div><div>{(Object.keys(dietProfileLabels) as DietProfile[]).map((item) => <button key={item} className={dietProfile === item ? "selected" : ""} aria-pressed={dietProfile === item} onClick={() => setDietProfile(item)}>{dietProfileLabels[item].title}</button>)}</div></div>
+                <div className="food-preferences"><div><strong>Дополнительно не ем</strong><span>Forma запомнит выбор и скроет эти продукты.</span></div><div><button className={foodExclusions.length === 0 ? "selected" : ""} onClick={() => setFoodExclusions([])}>Ничего</button>{(Object.keys(foodExclusionLabels) as FoodExclusion[]).map((item) => <button key={item} className={foodExclusions.includes(item) ? "selected" : ""} aria-pressed={foodExclusions.includes(item)} onClick={() => setFoodExclusions((current) => current.includes(item) ? current.filter((value) => value !== item) : [...current, item])}>{foodExclusionLabels[item]}</button>)}</div></div>
+                <div className={`allergen-settings ${foodAllergens.length ? "active" : ""}`}><button className="allergen-toggle" onClick={() => setAllergensOpen((open) => !open)} aria-expanded={allergensOpen}><span>!</span><div><strong>Пищевая аллергия</strong><small>{foodAllergens.length ? `Выбрано: ${foodAllergens.length}` : "Указать только подтверждённые аллергены"}</small></div><b>{allergensOpen ? "Скрыть" : "Указать"}</b></button>{allergensOpen && <div className="allergen-panel"><div>{(Object.keys(foodAllergenLabels) as FoodAllergen[]).map((allergen) => <button key={allergen} className={foodAllergens.includes(allergen) ? "selected" : ""} aria-pressed={foodAllergens.includes(allergen)} onClick={() => setFoodAllergens((current) => current.includes(allergen) ? current.filter((item) => item !== allergen) : [...current, allergen])}>{foodAllergenLabels[allergen]}</button>)}</div><p><strong>Важно:</strong> Forma скрывает только известные ингредиенты. Всегда проверяйте упаковку и предупреждения о возможных следах аллергена.</p><a href="https://www.fda.gov/food/buy-store-serve-safe-food/food-allergies-what-you-need-know" target="_blank" rel="noreferrer">FDA · безопасность при пищевой аллергии ↗</a></div>}</div>
               </div>
               <div className="template-row">
                 <span>Быстрый выбор</span>
                 {availableTemplates.map((template) => <button key={template.title} onClick={() => setFoodPicks(template.picks)}><strong>{template.title}</strong><small>{template.subtitle}</small></button>)}
               </div>
-              {favoriteDishes.length > 0 && <div className="favorite-dishes"><span>Любимые блюда</span><div>{favoriteDishes.map((dish) => <div key={dish.id}><button onClick={() => chooseFavoriteDish(dish)}><strong>{dish.name}</strong><small>{calculatePortionNutrition(dish.grams, dish.caloriesPer100, dish.proteinPer100).calories} ккал · {dish.grams} г</small></button><button className="favorite-remove" onClick={() => setFavoriteDishes((current) => current.filter((item) => item.id !== dish.id))} aria-label={`Удалить ${dish.name} из любимых`}>×</button></div>)}</div></div>}
-              {savedProducts.length > 0 && <div className="favorite-dishes saved-products"><span>Мои продукты</span><div>{savedProducts.map((product) => <div key={product.id}><button onClick={() => chooseSavedProduct(product)}><strong>{product.name}</strong><small>{product.caloriesPer100} ккал · {product.proteinPer100} г белка / 100 г</small></button><button className="favorite-remove" onClick={() => setSavedProducts((current) => current.filter((item) => item.id !== product.id))} aria-label={`Удалить ${product.name} из моих продуктов`}>×</button></div>)}</div></div>}
-              {savedRecipes.length > 0 && <div className="favorite-dishes saved-recipes"><span>Мои рецепты</span><div>{savedRecipes.map((recipe) => { const total = recipe.ingredients.reduce((sum, ingredient) => sum + calculatePortionNutrition(ingredient.grams, ingredient.caloriesPer100, ingredient.proteinPer100).calories, 0); return <div key={recipe.id}><button onClick={() => chooseSavedRecipe(recipe)}><strong>{recipe.name}</strong><small>{Math.round(total / recipe.servings)} ккал · 1 порция</small></button><button className="favorite-remove" onClick={() => setSavedRecipes((current) => current.filter((item) => item.id !== recipe.id))} aria-label={`Удалить рецепт ${recipe.name}`}>×</button></div>; })}</div></div>}
+              {favoriteDishes.length > 0 && <div className="favorite-dishes"><span>Любимые блюда</span><div>{favoriteDishes.map((dish) => { const allowed = allergensAllowed(dish.allergens); return <div key={dish.id} className={allowed ? "" : "blocked-food"}><button disabled={!allowed} onClick={() => chooseFavoriteDish(dish)}><strong>{dish.name}</strong><small>{allowed ? `${calculatePortionNutrition(dish.grams, dish.caloriesPer100, dish.proteinPer100).calories} ккал · ${dish.grams} г` : "Скрыто: аллерген"}</small></button><button className="favorite-remove" onClick={() => setFavoriteDishes((current) => current.filter((item) => item.id !== dish.id))} aria-label={`Удалить ${dish.name} из любимых`}>×</button></div>; })}</div></div>}
+              {savedProducts.length > 0 && <div className="favorite-dishes saved-products"><span>Мои продукты</span><div>{savedProducts.map((product) => { const allowed = allergensAllowed(product.allergens); return <div key={product.id} className={allowed ? "" : "blocked-food"}><button disabled={!allowed} onClick={() => chooseSavedProduct(product)}><strong>{product.name}</strong><small>{allowed ? `${product.caloriesPer100} ккал · ${product.proteinPer100} г белка / 100 г` : "Скрыто: аллерген"}</small></button><button className="favorite-remove" onClick={() => setSavedProducts((current) => current.filter((item) => item.id !== product.id))} aria-label={`Удалить ${product.name} из моих продуктов`}>×</button></div>; })}</div></div>}
+              {savedRecipes.length > 0 && <div className="favorite-dishes saved-recipes"><span>Мои рецепты</span><div>{savedRecipes.map((recipe) => { const total = recipe.ingredients.reduce((sum, ingredient) => sum + calculatePortionNutrition(ingredient.grams, ingredient.caloriesPer100, ingredient.proteinPer100).calories, 0); const allowed = recipe.ingredients.every((ingredient) => allergensAllowed(ingredient.allergens)); return <div key={recipe.id} className={allowed ? "" : "blocked-food"}><button disabled={!allowed} onClick={() => chooseSavedRecipe(recipe)}><strong>{recipe.name}</strong><small>{allowed ? `${Math.round(total / recipe.servings)} ккал · 1 порция` : "Скрыто: аллерген"}</small></button><button className="favorite-remove" onClick={() => setSavedRecipes((current) => current.filter((item) => item.id !== recipe.id))} aria-label={`Удалить рецепт ${recipe.name}`}>×</button></div>; })}</div></div>}
               <div className={`custom-dish ${customDishOpen ? "open" : ""}`}>
                 <button className="custom-dish-toggle" onClick={() => setCustomDishOpen((open) => !open)} aria-expanded={customDishOpen}><span>＋</span><div><strong>Добавить своё блюдо</strong><small>Вес × ккал на 100 г — Forma посчитает итог</small></div><b>{customDishOpen ? "Скрыть" : "Добавить"}</b></button>
                 {customDishOpen && <div className="custom-dish-form">
@@ -1161,15 +1250,16 @@ export default function Home() {
                   <label>Ккал на 100 г<input type="number" min="0" max="900" inputMode="decimal" value={customDish.caloriesPer100} onChange={(event) => setCustomDish((dish) => ({ ...dish, caloriesPer100: event.target.value }))} placeholder="Например, 180" /></label>
                   <label>Белок на 100 г <span>необязательно</span><input type="number" min="0" max="100" inputMode="decimal" value={customDish.proteinPer100} onChange={(event) => setCustomDish((dish) => ({ ...dish, proteinPer100: event.target.value }))} placeholder="Например, 8" /></label>
                   <div className="custom-dish-total"><span>В этой порции</span><strong>{customDishCalories} ккал</strong><small>{customDishProtein > 0 ? `${customDishProtein} г белка` : "белок можно не указывать"}</small></div>
+                  <div className="product-allergens"><span>Аллергены в продукте <small>если есть</small></span><div>{(Object.keys(foodAllergenLabels) as FoodAllergen[]).map((allergen) => <button type="button" key={allergen} className={customProductAllergens.includes(allergen) ? "selected" : ""} aria-pressed={customProductAllergens.includes(allergen)} onClick={() => setCustomProductAllergens((current) => current.includes(allergen) ? current.filter((item) => item !== allergen) : [...current, allergen])}>{foodAllergenLabels[allergen]}</button>)}</div></div>
                   <div className="custom-dish-actions"><label><input type="checkbox" checked={rememberCustomDish} onChange={(event) => setRememberCustomDish(event.target.checked)} />Запомнить блюдо</label><div className="custom-dish-buttons"><button className="custom-product-save" onClick={saveProductToLibrary} disabled={!customDish.name.trim() || !customDish.caloriesPer100}>Сохранить продукт</button><button className="custom-dish-add" onClick={addCustomDishToToday} disabled={!customDish.name.trim() || !customDish.caloriesPer100}>Добавить в {mealType === "breakfast" ? "завтрак" : mealType === "lunch" ? "обед" : "ужин"}</button></div></div>
                 </div>}
               </div>
               <div className={`recipe-builder ${recipeOpen ? "open" : ""}`}>
                 <button className="custom-dish-toggle" onClick={() => setRecipeOpen((open) => !open)} aria-expanded={recipeOpen}><span>≡</span><div><strong>Составить рецепт</strong><small>Несколько продуктов → калории одной порции</small></div><b>{recipeOpen ? "Скрыть" : "Составить"}</b></button>
                 {recipeOpen && <div className="recipe-form">
-                  {savedProducts.length === 0 ? <p className="recipe-empty">Сначала сохраните продукты выше — затем соберите из них рецепт.</p> : <>
+                  {availableSavedProducts.length === 0 ? <p className="recipe-empty">Сначала сохраните подходящие продукты выше — затем соберите из них рецепт.</p> : <>
                     <div className="recipe-basics"><label>Название рецепта<input value={recipeName} onChange={(event) => setRecipeName(event.target.value)} placeholder="Например, сырники" /></label><label>Получится порций<input type="number" min="1" max="20" inputMode="numeric" value={recipeServings} onChange={(event) => setRecipeServings(event.target.value)} /></label></div>
-                    <div className="recipe-add-row"><label>Продукт<select value={selectedRecipeProduct?.id ?? ""} onChange={(event) => setRecipeProductId(event.target.value)}>{savedProducts.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label><label>Вес в рецепте, г<input type="number" min="1" max="5000" inputMode="decimal" value={recipeIngredientGrams} onChange={(event) => setRecipeIngredientGrams(event.target.value)} /></label><button onClick={addRecipeIngredient}>Добавить ингредиент</button></div>
+                    <div className="recipe-add-row"><label>Продукт<select value={selectedRecipeProduct?.id ?? ""} onChange={(event) => setRecipeProductId(event.target.value)}>{availableSavedProducts.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label><label>Вес в рецепте, г<input type="number" min="1" max="5000" inputMode="decimal" value={recipeIngredientGrams} onChange={(event) => setRecipeIngredientGrams(event.target.value)} /></label><button onClick={addRecipeIngredient}>Добавить ингредиент</button></div>
                     <div className="recipe-ingredients">{recipeIngredients.length === 0 ? <p>Добавьте продукты по одному.</p> : recipeIngredients.map((ingredient) => { const nutrition = calculatePortionNutrition(Number(ingredient.grams), ingredient.caloriesPer100, ingredient.proteinPer100); return <article key={ingredient.productId}><div><strong>{ingredient.name}</strong><small>{ingredient.grams} г · {nutrition.calories} ккал</small></div><button onClick={() => setRecipeIngredients((current) => current.filter((item) => item.productId !== ingredient.productId))} aria-label={`Убрать ${ingredient.name} из рецепта`}>×</button></article>; })}</div>
                     <div className="recipe-result"><div><span>Весь рецепт</span><strong>{recipeTotals.calories} ккал</strong><small>{recipeTotals.protein} г белка</small></div><div><span>Одна порция</span><strong>{recipePerServing.calories} ккал</strong><small>{recipePerServing.protein} г белка</small></div><button onClick={saveRecipeToToday} disabled={!recipeName.trim() || recipeIngredients.length === 0}>Сохранить и добавить в {mealType === "breakfast" ? "завтрак" : mealType === "lunch" ? "обед" : "ужин"}</button></div>
                   </>}

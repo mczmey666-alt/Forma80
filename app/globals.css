@@ -255,13 +255,28 @@ footer>button { border:0;background:transparent;color:var(--green);padding:0;fon
 .meal-type { display:flex;background:#ecece6;border-radius:999px;padding:4px; }
 .meal-type button { border:0;background:transparent;border-radius:999px;padding:8px 13px;font-size:9px;font-weight:800;cursor:pointer; }
 .meal-type button.active { background:white;box-shadow:0 2px 8px #23342e12; }
-.food-preferences { display:grid;grid-template-columns:180px 1fr;gap:20px;align-items:center;padding:16px 18px;background:var(--cream);border:1px solid #e3dfd5;margin-bottom:14px; }
+.nutrition-settings { display:grid;gap:8px;margin-bottom:14px; }
+.food-preferences { display:grid;grid-template-columns:180px 1fr;gap:20px;align-items:center;padding:14px 18px;background:var(--cream);border:1px solid #e3dfd5; }
 .food-preferences strong,.food-preferences span { display:block; }
 .food-preferences strong { font-size:10px;margin-bottom:3px; }
 .food-preferences span { color:var(--muted);font-size:8px;line-height:1.45; }
 .food-preferences>div:last-child { display:flex;gap:6px;flex-wrap:wrap; }
 .food-preferences button { border:1px solid var(--line);background:white;border-radius:999px;padding:8px 11px;font-size:8px;font-weight:800;cursor:pointer; }
 .food-preferences button.selected { background:var(--green);border-color:var(--green);color:white; }
+.allergen-settings { border:1px solid #e1c9c1;background:#fbf5f1; }
+.allergen-settings.active { border-color:var(--coral); }
+.allergen-toggle { width:100%;display:grid;grid-template-columns:32px 1fr auto;gap:10px;align-items:center;border:0;background:transparent;padding:12px 16px;text-align:left;cursor:pointer; }
+.allergen-toggle>span { width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#f2d7ce;color:#a94731;font:700 14px var(--font-manrope); }
+.allergen-toggle strong,.allergen-toggle small { display:block; }
+.allergen-toggle strong { color:var(--ink);font-size:10px; }
+.allergen-toggle small { color:var(--muted);font-size:7px;margin-top:2px; }
+.allergen-toggle>b { color:#a94731;font-size:8px; }
+.allergen-panel { padding:0 16px 14px 58px; }
+.allergen-panel>div { display:flex;gap:6px;flex-wrap:wrap; }
+.allergen-panel button { border:1px solid #dfc4ba;background:white;border-radius:999px;padding:7px 10px;font-size:8px;font-weight:800;cursor:pointer; }
+.allergen-panel button.selected { background:#a94731;border-color:#a94731;color:white; }
+.allergen-panel p { color:#775f56;font-size:8px;line-height:1.5;margin:11px 0 5px; }
+.allergen-panel a { color:#8e3e2c;font-size:7px;font-weight:800;text-decoration:none;border-bottom:1px solid #d4a99c; }
 .template-row { display:flex;align-items:stretch;gap:9px;margin-bottom:20px; }
 .template-row>span { display:grid;place-items:center;padding:0 12px;color:var(--muted);font-size:8px;text-transform:uppercase;letter-spacing:.08em; }
 .template-row button { flex:1;border:1px solid var(--line);background:transparent;padding:11px 14px;text-align:left;cursor:pointer; }
@@ -273,6 +288,8 @@ footer>button { border:0;background:transparent;color:var(--green);padding:0;fon
 .favorite-dishes>span { color:var(--muted);font-size:8px;text-transform:uppercase;letter-spacing:.08em; }
 .favorite-dishes>div { display:flex;gap:7px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none; }
 .favorite-dishes>div>div { flex:0 0 auto;display:flex;border:1px solid var(--line);background:white; }
+.favorite-dishes .blocked-food { background:#f0eee9;opacity:.72; }
+.favorite-dishes .blocked-food>button:first-child { cursor:not-allowed; }
 .favorite-dishes>div>div>button:first-child { border:0;background:transparent;padding:9px 11px;text-align:left;cursor:pointer; }
 .favorite-dishes strong,.favorite-dishes small { display:block; }
 .favorite-dishes strong { font-size:9px; }
@@ -296,6 +313,12 @@ footer>button { border:0;background:transparent;color:var(--green);padding:0;fon
 .custom-dish-total { min-height:40px;display:flex;flex-direction:column;justify-content:center;padding:5px 9px;background:white;border:1px solid var(--line); }
 .custom-dish-total span,.custom-dish-total small { color:var(--muted);font-size:6px; }
 .custom-dish-total strong { font:600 18px/1 var(--font-cormorant);margin:2px 0; }
+.product-allergens { grid-column:1/-1;padding:10px;border:1px solid var(--line);background:white; }
+.product-allergens>span { display:block;color:var(--muted);font-size:7px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin-bottom:7px; }
+.product-allergens>span small { text-transform:none;font-weight:500;letter-spacing:0; }
+.product-allergens>div { display:flex;gap:5px;flex-wrap:wrap; }
+.product-allergens button { border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:6px 9px;color:var(--ink);font-size:7px;font-weight:800;cursor:pointer; }
+.product-allergens button.selected { background:#a94731;border-color:#a94731;color:white; }
 .custom-dish-actions { grid-column:1/-1;display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:3px; }
 .custom-dish-actions>label { display:flex;align-items:center;gap:7px;color:var(--ink);font-size:8px;text-transform:none;letter-spacing:0;cursor:pointer; }
 .custom-dish-actions input { width:16px;height:16px;margin:0;accent-color:var(--green);box-shadow:none; }
@@ -720,6 +743,7 @@ footer>button { border:0;background:transparent;color:var(--green);padding:0;fon
   .workout-preferences { grid-template-columns:1fr; }
   .workout-preferences>p { grid-column:auto; }
   .food-preferences { grid-template-columns:1fr;gap:12px; }
+  .allergen-panel { padding:0 12px 12px; }
   .daily-nutrition { padding:20px; }
   .daily-nutrition-head { display:block; }
   .daily-nutrition-head button { margin-top:10px;padding:0; }
