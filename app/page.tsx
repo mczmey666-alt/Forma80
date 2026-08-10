@@ -153,11 +153,11 @@ const foodTags: Record<string, Array<FoodExclusion | FoodAllergen>> = {
 };
 
 const initialProfile: Profile = {
-  name: "Анна",
+  name: "",
   age: 35,
-  height: 162,
-  weight: 63.1,
-  target: 57.5,
+  height: 165,
+  weight: 70,
+  target: 65,
   activity: "medium",
   pace: 0.35,
   calorieAdjustment: 0,
@@ -1375,7 +1375,7 @@ export default function Home() {
                 <p className="eyebrow">Новое измерение</p><h2>Записать результат</h2>
                 <div className="entry-fields">
                   <label>Дата<input type="date" max={todayKey} value={weightDate} onChange={(e) => { setWeightDate(e.target.value); const entry = journal[e.target.value]; setWeightDraft(entry?.weight ? String(entry.weight) : ""); setWaistDraft(entry?.waist ? String(entry.waist) : ""); setWeightNote(entry?.note ?? ""); }} /></label>
-                  <label>Вес, кг<input inputMode="decimal" value={weightDraft} onChange={(e) => setWeightDraft(e.target.value)} placeholder="63,1" /></label>
+                  <label>Вес, кг<input inputMode="decimal" value={weightDraft} onChange={(e) => setWeightDraft(e.target.value)} placeholder="70,0" /></label>
                   <label>Талия, см <small>необязательно</small><input inputMode="decimal" value={waistDraft} onChange={(e) => setWaistDraft(e.target.value)} placeholder="76" /></label>
                   <label>Заметка <small>необязательно</small><input value={weightNote} onChange={(e) => setWeightNote(e.target.value)} placeholder="Сон, цикл, самочувствие" /></label>
                 </div>
